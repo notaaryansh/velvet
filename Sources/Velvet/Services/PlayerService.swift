@@ -201,6 +201,7 @@ final class PlayerService: NSObject {
                     queue += fresh
                     if !unshuffledQueue.isEmpty { unshuffledQueue += fresh }
                     index += 1
+                    trimPlayedHistory()
                 }
                 RecentsStore.shared.record(queue[index])
                 load(queue[index])
@@ -279,6 +280,19 @@ final class PlayerService: NSObject {
     }
 
     // MARK: - Internals
+
+    /// Autoplay appends suggestions forever; without a bound an overnight
+    /// session grows the queue (and its unshuffled mirror) indefinitely.
+    /// Keep a window of recent history behind the cursor and drop the rest.
+    private func trimPlayedHistory() {
+        guard queue.count > 250, index > 50 else { return }
+        let drop = index - 50
+        queue.removeFirst(drop)
+        index -= drop
+        // The mirror's indices no longer line up with the original order;
+        // un-shuffling hundreds of autoplay tracks later isn't meaningful.
+        unshuffledQueue = []
+    }
 
     private func load(_ track: Track) {
         // A fresh user-driven load resets drift tracking; a reassert reload
