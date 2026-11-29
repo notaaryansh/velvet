@@ -312,8 +312,15 @@ final class PlayerService: NSObject {
         lastLoadAt = Date()
         plog("load: \(track.title) (\(track.id)) queue=\(queue.count) idx=\(index)")
 
+        // The id comes from parsed network JSON — never trust it to be
+        // URL-safe; a malformed id must not crash the app.
+        var components = URLComponents(string: "https://music.youtube.com/watch")!
+        components.queryItems = [URLQueryItem(name: "v", value: track.id)]
+        guard let url = components.url else {
+            isBuffering = false
+            return
+        }
         let wv = ensureWebView()
-        let url = URL(string: "https://music.youtube.com/watch?v=\(track.id)")!
         wv.load(URLRequest(url: url))
     }
 
