@@ -468,7 +468,7 @@ final class PlayerService: NSObject {
           }
           var vid = new URLSearchParams(location.search).get('v') || '';
           var ad = !!document.querySelector('.ad-showing, .ad-interrupting, ytmusic-player[ad-showing]');
-          window.webkit.messageHandlers.velvet.postMessage({
+          var payload = {
             hasVideo: !!v,
             t: v ? (v.currentTime || 0) : 0,
             d: v ? (v.duration || 0) : 0,
@@ -476,7 +476,15 @@ final class PlayerService: NSObject {
             ended: v ? v.ended : false,
             ad: ad,
             vid: vid
-          });
+          };
+          // Idle and paused states repeat identically twice a second; only
+          // cross the bridge when something changed, with a 5s heartbeat.
+          var key = JSON.stringify(payload);
+          var now = Date.now();
+          if (key === window.__velvetTickKey && now - (window.__velvetTickAt || 0) < 5000) return;
+          window.__velvetTickKey = key;
+          window.__velvetTickAt = now;
+          window.webkit.messageHandlers.velvet.postMessage(payload);
         } catch (e) {}
       }, 500);
     })();
