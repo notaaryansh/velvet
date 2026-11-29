@@ -23,6 +23,10 @@ final class ArtworkCache {
         config.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 256 * 1024 * 1024)
         config.requestCachePolicy = .returnCacheDataElseLoad
         config.httpMaximumConnectionsPerHost = 10
+        // Artwork is public CDN content — never send the shared cookie
+        // store's session cookies with image fetches.
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
         return URLSession(configuration: config)
     }()
 
@@ -49,8 +53,12 @@ final class ArtworkCache {
         let image = await task.value
         inFlight[url] = nil
         if let image {
-            let cost = Int(image.size.width * image.size.height) * 4
-            memory.setObject(image, forKey: url as NSURL, cost: cost)
+            // Cost in real pixels, not points — `size` understates Retina
+            // bitmaps 4x, which let the cache blow past its memory cap.
+            let pixels = image.representations
+                .map { $0.pixelsWide * $0.pixelsHigh }
+                .max() ?? Int(image.size.width * image.size.height)
+            memory.setObject(image, forKey: url as NSURL, cost: pixels * 4)
         }
         return image
     }
