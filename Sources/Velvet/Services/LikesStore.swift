@@ -30,11 +30,14 @@ final class LikesStore {
     func toggle(_ track: Track) async {
         let nowLiked = !ids.contains(track.id)
         if nowLiked { ids.insert(track.id) } else { ids.remove(track.id) }
+        ToastCenter.shared.show(nowLiked ? "Added to" : "Removed from",
+                                linkText: "Liked Songs", destination: .liked)
         do {
             try await YTMusicClient.shared.rate(track.id, liked: nowLiked)
         } catch {
             // Roll back the optimistic flip.
             if nowLiked { ids.remove(track.id) } else { ids.insert(track.id) }
+            ToastCenter.shared.show("Couldn't update Liked Songs")
         }
     }
 }
