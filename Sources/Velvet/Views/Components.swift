@@ -59,6 +59,42 @@ struct WavesBackground: View {
     }
 }
 
+// MARK: - Bottom toast
+
+/// Dark floating capsule, Spotify style: plain text plus an underlined
+/// destination that navigates when clicked.
+struct ToastView: View {
+    let toast: ToastCenter.Toast
+    let onNavigate: (NavSection) -> Void
+    @State private var hoveringLink = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(toast.text)
+                .foregroundStyle(.white.opacity(0.92))
+            if let link = toast.linkText, let destination = toast.destination {
+                Button {
+                    onNavigate(destination)
+                } label: {
+                    Text(link)
+                        .underline()
+                        .fontWeight(.semibold)
+                        .foregroundStyle(hoveringLink ? Velvet.accent : .white)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hoveringLink = $0 }
+            }
+        }
+        .font(.system(size: 12.5))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Capsule().fill(Color(hex: 0x2A1016)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+        .shadow(color: .black.opacity(0.35), radius: 14, y: 4)
+    }
+}
+
 // MARK: - Shared building blocks
 
 /// Hairline divider indented past the artwork column.

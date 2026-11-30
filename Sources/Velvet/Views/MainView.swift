@@ -313,6 +313,7 @@ struct MainView: View {
     @State private var historyModel = HistoryModel()
     @State private var auth = AuthManager.shared
     @State private var player = PlayerService.shared
+    @State private var toasts = ToastCenter.shared
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
 
     // Launch gating: the wave splash stays up until the preloads land
@@ -392,6 +393,18 @@ struct MainView: View {
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
+        // Spotify-style confirmation toast, floating above the player bar.
+        .overlay(alignment: .bottom) {
+            if let toast = toasts.toast, !showLaunch {
+                ToastView(toast: toast) { destination in
+                    section = destination
+                    toasts.dismiss()
+                }
+                .padding(.bottom, player.current != nil ? 76 : 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: toasts.toast)
         .sheet(isPresented: Binding(get: { auth.showLogin },
                                     set: { auth.showLogin = $0 })) {
             LoginSheet()
