@@ -243,11 +243,15 @@ final class PlayerService: NSObject {
     /// YTM's player-API volume scale (0-100), with the perceptual curve.
     private var volumePercent: Int { Int((appliedVolume * 100).rounded()) }
 
-    private func applyVolume() {
+    /// Internal so the navigation delegate can re-push the volume after
+    /// every watch-page load — each navigation wipes the page's JS state,
+    /// which used to snap new songs back to YTM's own (full) volume.
+    func applyVolume() {
         eval("""
         (function(){
           var pct = \(volumePercent);
           window.__velvetVolPct = pct;
+          try { localStorage.setItem('velvetVolPct', String(pct)); } catch (e) {}
           var p = document.getElementById('movie_player');
           if (p && p.setVolume) {
             p.setVolume(pct);
@@ -453,6 +457,13 @@ final class PlayerService: NSObject {
     (function () {
       if (window.__velvet) return;
       window.__velvet = true;
+      // Each navigation starts with fresh JS state; restore the volume the
+      // user set from the page-persistent copy so a new song never blasts
+      // at YTM's default level before the native side catches up.
+      try {
+        var saved = parseInt(localStorage.getItem('velvetVolPct') || '', 10);
+        if (!isNaN(saved)) { window.__velvetVolPct = saved; }
+      } catch (e) {}
       setInterval(function () {
         try {
           var v = document.querySelector('video');
@@ -462,6 +473,11 @@ final class PlayerService: NSObject {
           if (p && typeof window.__velvetVolPct === 'number' && p.getVolume &&
               Math.abs(p.getVolume() - window.__velvetVolPct) > 1) {
             p.setVolume(window.__velvetVolPct);
+          } else if (!p && v && typeof window.__velvetVolPct === 'number' &&
+                     Math.abs(v.volume * 100 - window.__velvetVolPct) > 1) {
+            // Player API not up yet — tame the raw element so the first
+            // seconds of a new song don't play at full volume.
+            v.volume = window.__velvetVolPct / 100;
           }
           if (window.__velvetPaused === true && p && p.getPlayerState && p.getPlayerState() === 1) {
             p.pauseVideo();
@@ -497,6 +513,9 @@ extension PlayerService: WKNavigationDelegate {
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task { @MainActor in
             guard self.current != nil else { return }
+            // Fresh page, fresh JS state — re-assert the user's volume
+            // before any audio ramps up.
+            self.applyVolume()
             // Persistent start nudges — restricted tracks (e.g. Prince) need
             // several tries and a click on YTM's own play button.
             for delay in [0.6, 1.4, 2.6, 4.0, 6.0, 8.5] {
