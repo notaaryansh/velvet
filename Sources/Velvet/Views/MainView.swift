@@ -166,13 +166,24 @@ final class LikedModel {
     }
 
     func reload() async {
-        // Re-check cookies first so a just-finished sign-in is picked up.
-        await AuthManager.shared.refresh()
-        guard AuthManager.shared.isLoggedIn else { return }
+        // One fetch at a time: the launch warm and the page's own .task both
+        // call reload, and interleaved page streams would fight over `tracks`.
+        guard !isLoading else { return }
+        // Re-check cookies only when the session isn't already known-good —
+        // the recheck can burn over a second before the first request fires.
+        if !AuthManager.shared.isLoggedIn {
+            await AuthManager.shared.refresh()
+            guard AuthManager.shared.isLoggedIn else { return }
+        }
         isLoading = true
         error = nil
         do {
-            tracks = try await YTMusicClient.shared.likedSongs()
+            // Stream pages straight into the list: the first page (which
+            // carries the newest likes) renders in one round trip, the rest
+            // of a long library keeps appending underneath.
+            tracks = try await YTMusicClient.shared.likedSongs { [weak self] partial in
+                self?.tracks = partial
+            }
         } catch {
             self.error = error.localizedDescription
         }

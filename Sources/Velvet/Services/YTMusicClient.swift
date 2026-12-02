@@ -327,10 +327,14 @@ final class YTMusicClient {
     /// The user's Liked Songs (auto playlist "LM"). Requires auth.
     /// The first /browse page holds ~100 rows; the rest arrive through
     /// continuation tokens, which we follow until the playlist is exhausted.
-    func likedSongs() async throws -> [Track] {
+    /// `onPage` receives the cumulative list after every page so callers can
+    /// render the newest likes (page one) immediately instead of waiting for
+    /// a long library's final continuation.
+    func likedSongs(onPage: (@MainActor ([Track]) -> Void)? = nil) async throws -> [Track] {
         var json = try await request("browse", body: ["browseId": "VLLM"])
         var tracks = Self.parseTracks(json)
         var seen = Set(tracks.map(\.id))
+        if let onPage { await onPage(tracks) }
         var pages = 0
         while let token = Self.continuationToken(json), pages < 50 {
             pages += 1
@@ -339,6 +343,7 @@ final class YTMusicClient {
             let more = Self.parseTracks(json).filter { seen.insert($0.id).inserted }
             if more.isEmpty { break }
             tracks += more
+            if let onPage { await onPage(tracks) }
         }
         return tracks
     }
