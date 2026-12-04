@@ -1,0 +1,125 @@
+name: Release
+
+# Trigger: every push to main. The job reads CFBundleShortVersionString
+# from Info.plist and only publishes if a GitHub Release with that tag
+# (`v<version>`) doesn't already exist. To ship: bump the version in
+# Info.plist and merge. Merges without a version bump short-circuit at
+# the version-check step.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write  # gh release create
+
+jobs:
+  release:
+    # macos-26 ships Xcode 26 / Swift 6.2 on Apple Silicon, which the
+    # project requires, plus notarytool.
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      # ---- Version gate: skip the whole build if v<version> already
+      #      has a release.
+      - name: Read version from Info.plist
+        id: version
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Velvet version is $VERSION"
+
+      - name: Skip if release already exists
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" \
+              --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release ${{ steps.version.outputs.tag }} already exists."
+            echo "Bump CFBundleShortVersionString in Info.plist to ship again."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Select Xcode
+        if: steps.gate.outputs.skip != 'true'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install create-dmg
+        if: steps.gate.outputs.skip != 'true'
+        run: brew install create-dmg
+
+      # ---- Import the Developer ID Application cert into an ephemeral
+      #      keychain that lives only for this job.
+      - name: Set up signing keychain
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+
+          CERT_PATH="$RUNNER_TEMP/cert.p12"
+          echo "$CERTIFICATE_BASE64" | base64 --decode > "$CERT_PATH"
+          security import "$CERT_PATH" \
+              -P "$CERTIFICATE_PASSWORD" \
+              -A -t cert -f pkcs12 \
+              -k "$KEYCHAIN_PATH"
+          rm "$CERT_PATH"
+
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychain -d user | xargs)
+          security set-key-partition-list \
+              -S apple-tool:,apple:,codesign: \
+              -s -k "$KEYCHAIN_PASSWORD" \
+              "$KEYCHAIN_PATH"
+
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" \
+              | grep "Developer ID Application" \
+              | head -1 \
+              | awk '{print $2}')
+          if [[ -z "$IDENTITY" ]]; then
+              echo "::error::No Developer ID Application identity in keychain"
+              security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+              exit 1
+          fi
+          echo "Resolved signing identity: $IDENTITY"
+          echo "SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
+      - name: Build + sign + notarize + DMG
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: scripts/build-release.sh
+
+      - name: Publish GitHub Release
+        if: steps.gate.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DMG="Velvet-${{ steps.version.outputs.version }}.dmg"
+          if [[ ! -f "$DMG" ]]; then
+              echo "::error::Expected $DMG, not found"
+              ls -la
+              exit 1
+          fi
+          gh release create "${{ steps.version.outputs.tag }}" \
+              "$DMG" \
+              --title "${{ steps.version.outputs.tag }}" \
+              --notes "Release ${{ steps.version.outputs.tag }} (built from ${{ github.sha }})." \
+              --target "${{ github.sha }}"
