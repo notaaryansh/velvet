@@ -105,7 +105,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: scripts/build-release.sh
+        run: Scripts/build-release.sh
 
       - name: Publish GitHub Release
         if: steps.gate.outputs.skip != 'true'
