@@ -118,8 +118,12 @@ jobs:
               ls -la
               exit 1
           fi
+          # Second copy under a version-stable name so the landing page can
+          # hard-link releases/latest/download/Velvet.dmg forever.
+          cp "$DMG" Velvet.dmg
           gh release create "${{ steps.version.outputs.tag }}" \
               "$DMG" \
+              Velvet.dmg \
               --title "${{ steps.version.outputs.tag }}" \
               --notes "Release ${{ steps.version.outputs.tag }} (built from ${{ github.sha }})." \
               --target "${{ github.sha }}"
