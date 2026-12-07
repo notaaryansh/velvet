@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="Assets/screenshot.png" width="820" alt="Velvet showing the Discover page">
+  <img src="Assets/demo.gif" width="820" alt="Velvet playing music on the Discover page">
 </p>
 
 Velvet is a native macOS client for YouTube Music, written in SwiftUI. It talks to YouTube Music's API for browsing, search, and your library, and plays through YouTube's own player, so your account, Premium, and listening history work the same as on the website.
