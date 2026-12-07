@@ -226,7 +226,9 @@ struct DiscoverView: View {
     }
 
     private var searchControl: some View {
-        HStack(spacing: 7) {
+        // Collapsed, the zero-width text field must not contribute spacing,
+        // or the magnifier sits off-center in the pill.
+        HStack(spacing: searchExpanded ? 7 : 0) {
             Button {
                 if !searchExpanded { expandSearch() }
             } label: {
