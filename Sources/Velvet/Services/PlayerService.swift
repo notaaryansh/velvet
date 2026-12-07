@@ -23,6 +23,8 @@ final class PlayerService: NSObject {
     /// spinner in the transport.
     var isBuffering = false
     var adPlaying = false
+    /// When the page's ad markers first appeared; nil while absent.
+    @ObservationIgnored private var adMarkerSince: Date?
     var progress: Double = 0
     var duration: Double = 0
     var volume: Double = 1.0
@@ -313,6 +315,7 @@ final class PlayerService: NSObject {
         advancing = false
         nearEndObserved = false
         loggedMismatch = false
+        adMarkerSince = nil
         lastLoadAt = Date()
         plog("load: \(track.title) (\(track.id)) queue=\(queue.count) idx=\(index)")
 
@@ -334,12 +337,19 @@ final class PlayerService: NSObject {
 
         // Ad break: audio is an ad, not our song. Freeze progress, never
         // advance — the real track starts when the ad class clears.
+        // YTM's ad markers also flash for a moment during page init, even on
+        // Premium accounts where no ad ever plays, so only surface the
+        // "Advertisement" label once the markers persist; progress stays
+        // frozen either way, and the label clears the instant they drop.
         if tick.ad {
-            adPlaying = true
+            let since = adMarkerSince ?? Date()
+            adMarkerSince = since
+            adPlaying = Date().timeIntervalSince(since) > 1.5
             isPlaying = !tick.paused
             lastTickAt = Date()
             return
         }
+        adMarkerSince = nil
         adPlaying = false
 
         // YouTube drifted to a different song (its autoplay/radio took over).
