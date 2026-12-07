@@ -108,6 +108,7 @@ final class PlayerService: NSObject {
 
     func ensureWebView() -> WKWebView {
         if let webView { return webView }
+        NowPlayingBridge.shared.configure()
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -317,6 +318,8 @@ final class PlayerService: NSObject {
         loggedMismatch = false
         adMarkerSince = nil
         lastLoadAt = Date()
+        NowPlayingBridge.shared.update(track: track, isPlaying: false,
+                                       position: 0, duration: 0)
         plog("load: \(track.title) (\(track.id)) queue=\(queue.count) idx=\(index)")
 
         // The id comes from parsed network JSON — never trust it to be
@@ -424,6 +427,8 @@ final class PlayerService: NSObject {
         if tick.hasVideo {
             isPlaying = !tick.paused
             if !tick.paused || tick.time > 0.3 { isBuffering = false }
+            NowPlayingBridge.shared.update(track: cur, isPlaying: isPlaying,
+                                           position: tick.time, duration: duration)
             if tick.duration > 1, tick.time > tick.duration - 8,
                durationLooksLikeCurrentTrack(tick.duration) {
                 nearEndObserved = true
@@ -492,6 +497,13 @@ final class PlayerService: NSObject {
           if (window.__velvetPaused === true && p && p.getPlayerState && p.getPlayerState() === 1) {
             p.pauseVideo();
           }
+          // Velvet publishes its own Now Playing entry natively; clear the
+          // page's media session so WebKit doesn't register a duplicate.
+          try {
+            if (navigator.mediaSession && navigator.mediaSession.metadata) {
+              navigator.mediaSession.metadata = null;
+            }
+          } catch (e) {}
           var vid = new URLSearchParams(location.search).get('v') || '';
           var ad = !!document.querySelector('.ad-showing, .ad-interrupting, ytmusic-player[ad-showing]');
           var payload = {
