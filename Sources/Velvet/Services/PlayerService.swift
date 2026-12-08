@@ -114,6 +114,19 @@ final class PlayerService: NSObject {
         config.websiteDataStore = .default()
         config.mediaTypesRequiringUserActionForPlayback = []
 
+        // Neuter the page's Media Session API before any site script runs:
+        // WebKit would otherwise register its own Now Playing entry for the
+        // hidden player, duplicating Velvet's native one.
+        let sessionStub = WKUserScript(source: Self.mediaSessionStubJS,
+                                       injectionTime: .atDocumentStart,
+                                       forMainFrameOnly: false)
+        config.userContentController.addUserScript(sessionStub)
+        // Belt and braces: WebKit's private switch for system Now Playing
+        // registration, when this build of WebKit has it.
+        if config.preferences.responds(to: Selector(("_setNowPlayingEnabled:"))) {
+            config.preferences.setValue(false, forKey: "nowPlayingEnabled")
+        }
+
         let script = WKUserScript(source: Self.observerJS,
                                   injectionTime: .atDocumentEnd,
                                   forMainFrameOnly: true)
@@ -468,6 +481,28 @@ final class PlayerService: NSObject {
         }
     }
 
+    /// Replaces navigator.mediaSession with an inert stub at document start,
+    /// so the site can never hand WebKit the metadata and action handlers it
+    /// uses to publish a competing system Now Playing entry.
+    private static let mediaSessionStubJS = """
+    (function () {
+      try {
+        var stub = {
+          metadata: null,
+          playbackState: 'none',
+          setActionHandler: function () {},
+          setPositionState: function () {},
+          setMicrophoneActive: function () {},
+          setCameraActive: function () {}
+        };
+        Object.defineProperty(Navigator.prototype, 'mediaSession', {
+          get: function () { return stub; },
+          configurable: true
+        });
+      } catch (e) {}
+    })();
+    """
+
     private static let observerJS = """
     (function () {
       if (window.__velvet) return;
@@ -497,13 +532,6 @@ final class PlayerService: NSObject {
           if (window.__velvetPaused === true && p && p.getPlayerState && p.getPlayerState() === 1) {
             p.pauseVideo();
           }
-          // Velvet publishes its own Now Playing entry natively; clear the
-          // page's media session so WebKit doesn't register a duplicate.
-          try {
-            if (navigator.mediaSession && navigator.mediaSession.metadata) {
-              navigator.mediaSession.metadata = null;
-            }
-          } catch (e) {}
           var vid = new URLSearchParams(location.search).get('v') || '';
           var ad = !!document.querySelector('.ad-showing, .ad-interrupting, ytmusic-player[ad-showing]');
           var payload = {
