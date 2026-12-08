@@ -249,6 +249,22 @@ final class YTMusicClient {
         return out
     }
 
+    /// Metadata for a single video id, via the watch-next endpoint — its
+    /// panel lists the video itself among the first rows.
+    func resolveTrack(_ videoId: String) async throws -> Track? {
+        let json = try await request("next", body: ["videoId": videoId])
+        for item in json.findAll("playlistPanelVideoRenderer") {
+            guard item["videoId"].string == videoId,
+                  let title = item["title"].findFirst("runs")?[0]["text"].string else { continue }
+            let artist = item["shortBylineText"].findFirst("runs")?[0]["text"].string ?? ""
+            let length = item["lengthText"].findFirst("runs")?[0]["text"].string ?? ""
+            let thumb = item["thumbnail"].findAll("url").compactMap(\.string).last
+            return Track(id: videoId, title: title, artist: artist,
+                         durationText: length, thumbnail: thumb)
+        }
+        return nil
+    }
+
     /// Like / unlike a song in the signed-in account's library.
     func rate(_ videoId: String, liked: Bool) async throws {
         _ = try await request(liked ? "like/like" : "like/removelike",

@@ -41,6 +41,9 @@ final class PlayerService: NSObject {
     /// signal, immune to manual seeking (unlike wall-clock heuristics).
     @ObservationIgnored private var nearEndObserved = false
     @ObservationIgnored private var loggedMismatch = false
+    /// Set on wake from sleep: the next id mismatch adopts what's playing
+    /// (with real metadata) instead of steering back to a stale track.
+    @ObservationIgnored private var adoptReality = false
 
     /// Debug trace for playback decisions (tail -f /tmp/velvet-player.log).
     private func plog(_ msg: String) {
@@ -88,6 +91,12 @@ final class PlayerService: NSObject {
                 }
             }
             self?.subscriptions.append(sub)
+        }
+        // Post-sleep the page has usually moved on; reconcile on wake.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            Task { @MainActor in PlayerService.shared.handleWake() }
         }
     }
 
@@ -347,6 +356,40 @@ final class PlayerService: NSObject {
         wv.load(URLRequest(url: url))
     }
 
+    /// Track the playing video id so ticks line up again, then swap in its
+    /// real title/artist/art as soon as the lookup lands. Until then the
+    /// previous metadata shows, briefly, instead of forever.
+    private func adopt(videoId: String, from previous: Track) {
+        let placeholder = Track(id: videoId, title: previous.title, artist: previous.artist,
+                                durationText: "", thumbnail: previous.thumbnail)
+        current = placeholder
+        if queue.indices.contains(index) { queue[index] = placeholder }
+        loggedMismatch = false
+        Task { @MainActor in
+            guard let real = try? await YTMusicClient.shared.resolveTrack(videoId),
+                  self.current?.id == videoId else { return }
+            self.current = real
+            if self.queue.indices.contains(self.index) { self.queue[self.index] = real }
+            RecentsStore.shared.record(real)
+            NowPlayingBridge.shared.update(track: real, isPlaying: self.isPlaying,
+                                           position: self.progress, duration: self.duration)
+            self.plog("adopt: resolved vid=\(videoId) as \(real.title) — \(real.artist)")
+        }
+    }
+
+    /// Sleep leaves the drift cooldowns mid-window and the page often moves
+    /// on during the nap; on wake, accept reality instead of fighting it.
+    func handleWake() {
+        guard current != nil else { return }
+        plog("wake: resetting drift state")
+        reassertCount = 0
+        lastReassertAt = .distantPast
+        nearEndObserved = false
+        advancing = false
+        adoptReality = true
+        lastTickAt = Date()
+    }
+
     private func handle(_ tick: PlayerTick) {
         guard let cur = current else { return }
         let sinceLoad = Date().timeIntervalSince(lastLoadAt)
@@ -374,6 +417,15 @@ final class PlayerService: NSObject {
         // song under a different id), stop fighting and just let it play so we
         // don't loop. We NEVER call next() here — that was the skip bug.
         if !tick.videoId.isEmpty, tick.videoId != cur.id, sinceLoad > 10 {
+            // After sleep, YTM has usually rolled on by itself; steering
+            // back would restart a song from hours ago. Accept what's
+            // actually playing, with its real metadata.
+            if adoptReality {
+                adoptReality = false
+                plog("wake: adopting what's actually playing, vid=\(tick.videoId)")
+                adopt(videoId: tick.videoId, from: cur)
+                return
+            }
             // YTM is gapless: at a song's end it swaps straight to the next
             // video and `ended` never sticks. A video change right after we
             // observed the final seconds IS the natural end — advance our
@@ -391,17 +443,13 @@ final class PlayerService: NSObject {
                 lastReassertAt = Date()
                 load(cur)
             } else if reassertCount >= 1 {
-                // The steer didn't stick: YTM is serving this song under an
-                // equivalent video id (restricted/region swaps). Adopt the
-                // playing id so ticks match again — playhead, duration and
-                // end-detection all come back to life.
-                plog("adopt: \(cur.title) now tracked as vid=\(tick.videoId)")
-                let adopted = Track(id: tick.videoId, title: cur.title, artist: cur.artist,
-                                    durationText: cur.durationText, thumbnail: cur.thumbnail,
-                                    plays: cur.plays)
-                current = adopted
-                if queue.indices.contains(index) { queue[index] = adopted }
-                loggedMismatch = false
+                // The steer didn't stick: YTM is playing a different id —
+                // either this song under an equivalent id, or a genuinely
+                // different song (post-sleep drift). Adopt the playing id so
+                // ticks match again, and resolve its REAL metadata — keeping
+                // the old title here mislabeled whatever was actually on.
+                plog("adopt: tracking vid=\(tick.videoId), resolving its metadata")
+                adopt(videoId: tick.videoId, from: cur)
             }
             return
         }
