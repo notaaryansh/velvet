@@ -29,6 +29,8 @@ final class PlayerService: NSObject {
     var duration: Double = 0
     var volume: Double = 1.0
     var shuffleEnabled = false
+    /// The focused now-playing view, opened from the player bar.
+    var showNowPlaying = false
     var lastTickAt: Date = .distantPast
     @ObservationIgnored private var unshuffledQueue: [Track] = []
     /// Latched while an end-of-song advance is in flight: ended ticks keep

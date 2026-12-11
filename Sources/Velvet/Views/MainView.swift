@@ -398,12 +398,20 @@ struct MainView: View {
             // transparent then, so only the floating icon is visible.
             .opacity(showLaunch ? 0 : 1)
 
+            // Focused now-playing view over everything, below the toast.
+            if player.showNowPlaying, player.current != nil {
+                NowPlayingView()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(1)
+            }
+
             // Hidden playback engine.
             HiddenPlayerView()
                 .frame(width: 2, height: 2)
                 .allowsHitTesting(false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         }
+        .animation(.snappy(duration: 0.3), value: player.showNowPlaying)
         // Spotify-style confirmation toast, floating above the player bar.
         .overlay(alignment: .bottom) {
             if let toast = toasts.toast, !showLaunch {

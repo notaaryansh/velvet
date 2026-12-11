@@ -46,6 +46,18 @@ struct PlayerBar: View {
     }
 
     private var nowPlaying: some View {
+        // Click anywhere on the song info to open the focused view.
+        Button {
+            player.showNowPlaying = true
+        } label: {
+            nowPlayingLabel
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Now Playing")
+    }
+
+    private var nowPlayingLabel: some View {
         HStack(spacing: 10) {
             Artwork(url: player.current?.art(120)) {
                 Rectangle().fill(Velvet.artPlaceholder)
