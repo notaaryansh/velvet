@@ -8,6 +8,7 @@ struct NowPlayingView: View {
     @State private var likes = LikesStore.shared
     @State private var scrubbing = false
     @State private var scrubValue: Double = 0
+    @State private var showVolume = false
 
     private var isLiked: Bool {
         player.current.map { likes.isLiked($0.id) } ?? false
@@ -117,8 +118,17 @@ struct NowPlayingView: View {
                     Button { player.next() } label: {
                         Image(systemName: "forward.fill").font(.system(size: 20))
                     }
-                    // Mirror the shuffle slot so the play button stays centered.
-                    Color.clear.frame(width: 18, height: 18)
+                    Button { showVolume.toggle() } label: {
+                        Image(systemName: volumeIcon)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .frame(width: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .help("Volume")
+                    .popover(isPresented: $showVolume, arrowEdge: .top) {
+                        VolumeSliderPopover()
+                    }
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.white)
@@ -144,9 +154,41 @@ struct NowPlayingView: View {
         .onExitCommand { player.showNowPlaying = false }
     }
 
+    private var volumeIcon: String {
+        if player.volume <= 0 { return "speaker.slash.fill" }
+        if player.volume < 0.4 { return "speaker.wave.1.fill" }
+        if player.volume < 0.75 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
+    }
+
     private func timeString(_ t: Double) -> String {
         guard t.isFinite, t >= 0 else { return "0:00" }
         let s = Int(t)
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// The player bar's vertical volume slider, shared with the focused view.
+private struct VolumeSliderPopover: View {
+    @State private var player = PlayerService.shared
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.primary.opacity(0.14))
+                    .frame(width: 5)
+                Capsule().fill(Color.primary.opacity(0.85))
+                    .frame(width: 5, height: max(0, geo.size.height * player.volume))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                let frac = 1 - (g.location.y / geo.size.height)
+                player.setVolume(min(max(frac, 0), 1))
+            })
+        }
+        .frame(width: 22, height: 120)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
     }
 }
