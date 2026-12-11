@@ -265,6 +265,28 @@ final class YTMusicClient {
         return nil
     }
 
+    /// The signed-in account's like state for one video id, from the
+    /// watch-next panel. The toggle menu's defaultServiceEndpoint describes
+    /// the ACTION the like button would take, so the value is inverted:
+    /// endpoint "INDIFFERENT" (would remove the like) means liked now.
+    /// nil when the response doesn't carry the state.
+    func likeStatus(_ videoId: String) async throws -> Bool? {
+        let json = try await request("next", body: ["videoId": videoId])
+        for item in json.findAll("playlistPanelVideoRenderer")
+        where item["videoId"].string == videoId {
+            for toggle in item.findAll("toggleMenuServiceItemRenderer") {
+                guard toggle.findFirst("defaultIcon")?["iconType"].string == "LIKE",
+                      let status = toggle.findFirst("likeEndpoint")?["status"].string
+                else { continue }
+                return status == "INDIFFERENT"
+            }
+            if let direct = item.findFirst("likeButtonRenderer")?["likeStatus"].string {
+                return direct == "LIKE"
+            }
+        }
+        return nil
+    }
+
     /// Like / unlike a song in the signed-in account's library.
     func rate(_ videoId: String, liked: Bool) async throws {
         _ = try await request(liked ? "like/like" : "like/removelike",
