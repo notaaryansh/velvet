@@ -477,7 +477,7 @@ struct BrowseItemList: View {
                             BrowseItemRow(item: item)
                         }
                         .buttonStyle(.plain)
-                        Divider().padding(.leading, 84).opacity(0.4)
+                        RowDivider()
                     }
                 }
                 .padding(.bottom, 16)

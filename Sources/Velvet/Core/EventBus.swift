@@ -1,4 +1,3 @@
-import Foundation
 import QStream
 
 /// A single tick of raw player state reported by the hidden WebView bridge.

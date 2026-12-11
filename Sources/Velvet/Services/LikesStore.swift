@@ -37,9 +37,6 @@ final class LikesStore {
     private var overrides: [String: Bool] = [:]
     @ObservationIgnored private var verifying: Set<String> = []
 
-    /// Bumped on every mutation so SwiftUI hearts re-evaluate.
-    private(set) var revision = 0
-
     private var fileURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Velvet", isDirectory: true)
@@ -51,24 +48,26 @@ final class LikesStore {
 
     // MARK: - Matching
 
+    /// Regexes compiled once — pairKey runs on seeding and heart renders,
+    /// and `replacingOccurrences(options: .regularExpression)` recompiles
+    /// its pattern on every call.
+    private static let qualifiers = try! NSRegularExpression(pattern: #"[\(\[][^\)\]]*[\)\]]"#)
+    private static let featTail = try! NSRegularExpression(pattern: #"\b(feat|ft)\.?\s.*$"#)
+    private static let punctuation = try! NSRegularExpression(pattern: #"[^\p{L}\p{N}\s]"#)
+
     /// Normalize hard: lowercase, drop (…)/[…] qualifiers (remasters, live
     /// takes), cut feat./ft. tails, strip punctuation, collapse spaces.
     /// Artist reduces to the primary credit before any join.
     static func pairKey(title: String, artist: String) -> String {
         func clean(_ s: String) -> String {
             var t = s.lowercased()
-            t = t.replacingOccurrences(of: #"[\(\[][^\)\]]*[\)\]]"#,
-                                       with: " ", options: .regularExpression)
-            t = t.replacingOccurrences(of: #"\b(feat|ft)\.?\s.*$"#,
-                                       with: " ", options: .regularExpression)
-            t = t.replacingOccurrences(of: #"[^\p{L}\p{N}\s]"#,
-                                       with: " ", options: .regularExpression)
+            for re in [qualifiers, featTail, punctuation] {
+                t = re.stringByReplacingMatches(in: t, range: NSRange(t.startIndex..., in: t),
+                                                withTemplate: " ")
+            }
             return t.split(separator: " ").joined(separator: " ")
         }
-        let primaryArtist = artist
-            .components(separatedBy: CharacterSet(charactersIn: ",&"))
-            .first ?? artist
-        return clean(title) + "|" + clean(primaryArtist)
+        return clean(title) + "|" + clean(primaryArtistCredit(artist))
     }
 
     private static func pairKey(_ track: Track) -> String {
@@ -87,29 +86,33 @@ final class LikesStore {
 
     // MARK: - Seeding
 
-    /// Merge a (possibly partial) liked-songs page in; `complete` replaces
-    /// the whole library with this list, dropping unliked leftovers.
+    /// Merge a (possibly partial) liked-songs page in. Partial pages only
+    /// ADD — already-known ids are skipped without recomputing their keys,
+    /// and nothing is written to disk. A `complete` list replaces the whole
+    /// library (dropping unliked leftovers) and persists once.
     func seed(_ tracks: [Track], complete: Bool = false) {
-        if complete { entries = [:] }
-        for t in tracks {
-            entries[t.id] = Entry(id: t.id, title: t.title, artist: t.artist)
+        if complete {
+            entries = [:]
+            pairIndex = [:]
         }
-        rebuildIndex()
-        save()
+        for t in tracks where entries[t.id] == nil {
+            entries[t.id] = Entry(id: t.id, title: t.title, artist: t.artist)
+            pairIndex[Self.pairKey(t), default: []].insert(t.id)
+        }
+        if complete { save() }
     }
 
     func reset() {
         entries = [:]
         pairIndex = [:]
         overrides = [:]
-        revision += 1
         try? FileManager.default.removeItem(at: fileURL)
     }
 
     // MARK: - Mutations
 
     func toggle(_ track: Track) async {
-        let before = (entries, overrides)
+        let before = (entries, pairIndex, overrides)
         let nowLiked = !isLiked(track)
         apply(liked: nowLiked, track: track)
         ToastCenter.shared.show(nowLiked ? "Added to" : "Removed from",
@@ -117,8 +120,7 @@ final class LikesStore {
         do {
             try await YTMusicClient.shared.rate(track.id, liked: nowLiked)
         } catch {
-            (entries, overrides) = before
-            rebuildIndex()
+            (entries, pairIndex, overrides) = before
             save()
             ToastCenter.shared.show("Couldn't update Liked Songs")
         }
@@ -138,34 +140,28 @@ final class LikesStore {
         }
     }
 
+    /// Single-id mutation with incremental index upkeep — a full index
+    /// rebuild here ran pairKey over the whole library once per song load.
     private func apply(liked: Bool, track: Track, verifiedOnly: Bool = false) {
         overrides[track.id] = liked
+        let key = Self.pairKey(track)
         if liked {
             entries[track.id] = Entry(id: track.id, title: track.title, artist: track.artist)
+            pairIndex[key, default: []].insert(track.id)
         } else if !verifiedOnly {
             // Unlike removes every equivalent id liked under the same song,
             // or stale equivalents linger until the next full seed.
-            let key = Self.pairKey(track)
-            entries = entries.filter {
-                Self.pairKey(title: $0.value.title, artist: $0.value.artist) != key
-            }
+            for id in pairIndex[key] ?? [] { entries[id] = nil }
+            pairIndex[key] = nil
         } else {
             entries[track.id] = nil
+            pairIndex[key]?.remove(track.id)
+            if pairIndex[key]?.isEmpty == true { pairIndex[key] = nil }
         }
-        rebuildIndex()
         save()
     }
 
-    // MARK: - Internals
-
-    private func rebuildIndex() {
-        var index: [String: Set<String>] = [:]
-        for e in entries.values {
-            index[Self.pairKey(title: e.title, artist: e.artist), default: []].insert(e.id)
-        }
-        pairIndex = index
-        revision += 1
-    }
+    // MARK: - Persistence
 
     private func save() {
         let snap = Snapshot(entries: Array(entries.values), overrides: overrides)
@@ -179,6 +175,8 @@ final class LikesStore {
               let snap = try? JSONDecoder().decode(Snapshot.self, from: data) else { return }
         entries = Dictionary(uniqueKeysWithValues: snap.entries.map { ($0.id, $0) })
         overrides = snap.overrides
-        rebuildIndex()
+        for e in entries.values {
+            pairIndex[Self.pairKey(title: e.title, artist: e.artist), default: []].insert(e.id)
+        }
     }
 }

@@ -56,7 +56,13 @@ enum SearchFilter: String, CaseIterable, Identifiable {
         }
     }
 
-    var isTracks: Bool { self == .songs || self == .videos }
+}
+
+/// "A & B" / "A, B" credits reduce to the first-named artist — the one
+/// rule shared by recents ranking and liked-song matching.
+func primaryArtistCredit(_ artist: String) -> String {
+    (artist.components(separatedBy: CharacterSet(charactersIn: ",&")).first ?? artist)
+        .trimmingCharacters(in: .whitespaces)
 }
 
 struct Track: Identifiable, Equatable, Hashable {
