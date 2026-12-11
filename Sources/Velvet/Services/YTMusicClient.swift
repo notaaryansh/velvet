@@ -431,6 +431,16 @@ final class YTMusicClient {
         return tracks
     }
 
+    /// Compiled once — `range(of:options:.regularExpression)` recompiles
+    /// its pattern on every call, and these run per track per page.
+    private static let durationRe = try! NSRegularExpression(pattern: #"^\d+:\d{2}(:\d{2})?$"#)
+    private static let playsRe = try! NSRegularExpression(
+        pattern: #"^[\d.,]+[KMB]?\s+plays$"#, options: .caseInsensitive)
+
+    private static func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
+        re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
+    }
+
     private static func parseItem(_ item: JSON) -> Track? {
         // videoId: prefer the direct playlistItemData, fall back to any
         // watchEndpoint buried in the overlay.
@@ -457,20 +467,20 @@ final class YTMusicClient {
         // Duration: fixedColumns (playlists) or the last mm:ss-looking run.
         var duration = item["fixedColumns"][0]["musicResponsiveListItemFixedColumnRenderer"]["text"]["runs"][0]["text"].string
         if duration == nil {
-            duration = parts.reversed().first {
-                $0.range(of: #"^\d+:\d{2}(:\d{2})?$"#, options: .regularExpression) != nil
-            }
+            duration = parts.reversed().first { Self.matches(Self.durationRe, $0) }
         }
 
         let thumb = item["thumbnail"].findAll("url").compactMap(\.string).last
 
         // Play count, when the shelf provides one ("4.2M plays" — its own
         // flex column on artist pages, or a segment of the meta column).
-        var plays = flex.indices
-            .map { runs($0).joined() }
-            .first { $0.range(of: #"^[\d.,]+[KMB]?\s+plays$"#, options: [.regularExpression, .caseInsensitive]) != nil }
+        var plays: String?
+        for col in flex.indices {
+            let joined = runs(col).joined()
+            if Self.matches(Self.playsRe, joined) { plays = joined; break }
+        }
         if plays == nil {
-            plays = parts.first { $0.range(of: #"^[\d.,]+[KMB]?\s+plays$"#, options: [.regularExpression, .caseInsensitive]) != nil }
+            plays = parts.first { Self.matches(Self.playsRe, $0) }
         }
 
         return Track(id: id,

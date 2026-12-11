@@ -108,15 +108,19 @@ struct PiPView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Thin progress line at the very bottom
-            GeometryReader { geo in
-                Rectangle()
-                    .fill(Velvet.accent)
-                    .frame(width: player.duration > 0
-                           ? geo.size.width * min(player.progress / player.duration, 1)
-                           : 0,
-                           height: 3)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+            // Thin progress line at the very bottom. liveProgress inside a
+            // TimelineView, same as the main bar — raw `progress` made this
+            // bar visibly lag behind the bar's interpolated one.
+            TimelineView(.periodic(from: .now, by: player.isPlaying ? 0.3 : 3600)) { _ in
+                GeometryReader { geo in
+                    Rectangle()
+                        .fill(Velvet.accent)
+                        .frame(width: player.duration > 0
+                               ? geo.size.width * min(player.liveProgress / player.duration, 1)
+                               : 0,
+                               height: 3)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
             }
             .allowsHitTesting(false)
         }

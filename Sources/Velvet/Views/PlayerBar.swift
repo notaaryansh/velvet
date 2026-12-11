@@ -88,7 +88,7 @@ struct PlayerBar: View {
         Button {
             showVolume.toggle()
         } label: {
-            Image(systemName: volumeIcon)
+            Image(systemName: volumeIcon(for: player.volume))
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .frame(width: 18)
@@ -97,40 +97,8 @@ struct PlayerBar: View {
         .buttonStyle(.plain)
         .help("Volume")
         .popover(isPresented: $showVolume, arrowEdge: .top) {
-            VerticalVolumeSlider(value: player.volume) { player.setVolume($0) }
-                .frame(width: 22, height: 120)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 14)
+            VolumeSlider(value: player.volume) { player.setVolume($0) }
         }
-    }
-
-    private struct VerticalVolumeSlider: View {
-        var value: Double
-        var onChange: (Double) -> Void
-
-        var body: some View {
-            GeometryReader { geo in
-                ZStack(alignment: .bottom) {
-                    Capsule().fill(Color.primary.opacity(0.14))
-                        .frame(width: 5)
-                    Capsule().fill(Color.primary.opacity(0.85))
-                        .frame(width: 5, height: max(0, geo.size.height * value))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                    let frac = 1 - (g.location.y / geo.size.height)
-                    onChange(min(max(frac, 0), 1))
-                })
-            }
-        }
-    }
-
-    private var volumeIcon: String {
-        if player.volume <= 0 { return "speaker.slash.fill" }
-        if player.volume < 0.4 { return "speaker.wave.1.fill" }
-        if player.volume < 0.75 { return "speaker.wave.2.fill" }
-        return "speaker.wave.3.fill"
     }
 
     private var transport: some View {
@@ -202,11 +170,6 @@ struct PlayerBar: View {
         }
     }
 
-    private func timeString(_ t: Double) -> String {
-        guard t.isFinite, t >= 0 else { return "0:00" }
-        let s = Int(t)
-        return String(format: "%d:%02d", s / 60, s % 60)
-    }
 }
 
 /// Thin Apple Music-style scrubber: a slim track that thickens on hover.

@@ -48,13 +48,17 @@ final class PlayerService: NSObject {
     @ObservationIgnored private var adoptReality = false
 
     /// Debug trace for playback decisions (tail -f /tmp/velvet-player.log).
+    /// Dev builds only: release must not do per-tick file I/O or leave
+    /// listening history in a world-readable temp file.
     private func plog(_ msg: String) {
+        #if DEBUG
         let line = "\(Date()) \(msg)\n"
         if let h = FileHandle(forWritingAtPath: "/tmp/velvet-player.log") {
             h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile()
         } else {
             try? line.write(toFile: "/tmp/velvet-player.log", atomically: true, encoding: .utf8)
         }
+        #endif
     }
     /// True after the user explicitly paused; the auto-start nudges must
     /// never override this, only an explicit play clears it.
@@ -113,7 +117,6 @@ final class PlayerService: NSObject {
     }
 
     var hasPrevious: Bool { index > 0 }
-    var hasNext: Bool { index + 1 < queue.count }
 
     // MARK: - WebView lifecycle
 

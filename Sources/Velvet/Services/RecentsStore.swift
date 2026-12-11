@@ -45,9 +45,7 @@ final class RecentsStore {
         var counts: [String: Int] = [:]
         var order: [String] = []
         for track in tracks {
-            let name = track.artist
-                .components(separatedBy: CharacterSet(charactersIn: ",&"))
-                .first?.trimmingCharacters(in: .whitespaces) ?? ""
+            let name = primaryArtistCredit(track.artist)
             guard !name.isEmpty else { continue }
             if counts[name] == nil { order.append(name) }
             counts[name, default: 0] += plays[track.id, default: 1]

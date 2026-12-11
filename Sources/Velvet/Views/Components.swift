@@ -97,6 +97,48 @@ struct ToastView: View {
 
 // MARK: - Shared building blocks
 
+/// m:ss for transport time labels.
+func timeString(_ t: Double) -> String {
+    guard t.isFinite, t >= 0 else { return "0:00" }
+    let s = Int(t)
+    return String(format: "%d:%02d", s / 60, s % 60)
+}
+
+/// Speaker glyph for the current volume level.
+func volumeIcon(for volume: Double) -> String {
+    if volume <= 0 { return "speaker.slash.fill" }
+    if volume < 0.4 { return "speaker.wave.1.fill" }
+    if volume < 0.75 { return "speaker.wave.2.fill" }
+    return "speaker.wave.3.fill"
+}
+
+/// Vertical volume capsule, shared by the player bar popover and the
+/// focused now-playing view.
+struct VolumeSlider: View {
+    var value: Double
+    var onChange: (Double) -> Void
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .bottom) {
+                Capsule().fill(Color.primary.opacity(0.14))
+                    .frame(width: 5)
+                Capsule().fill(Color.primary.opacity(0.85))
+                    .frame(width: 5, height: max(0, geo.size.height * value))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                let frac = 1 - (g.location.y / geo.size.height)
+                onChange(min(max(frac, 0), 1))
+            })
+        }
+        .frame(width: 22, height: 120)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
+    }
+}
+
 /// Hairline divider indented past the artwork column.
 struct RowDivider: View {
     var body: some View {
@@ -247,9 +289,7 @@ struct TrackList: View {
                             ArtworkCache.shared.prefetch((ahead + behind).map { $0.art(96) })
                         }
                         if i < tracks.count - 1 {
-                            Divider()
-                                .padding(.leading, 84)
-                                .opacity(0.4)
+                            RowDivider()
                         }
                     }
                 }
@@ -300,9 +340,9 @@ struct TrackRow: View {
     @State private var likes = LikesStore.shared
 
     private var isCurrent: Bool { player.current?.id == track.id }
-    private var isLiked: Bool { likes.isLiked(track) }
-
     var body: some View {
+        // One pair-key computation per render, not one per heart read.
+        let isLiked = likes.isLiked(track)
         HStack(spacing: 12) {
             // Index / equalizer
             ZStack {
