@@ -137,23 +137,24 @@ struct NowPlayingView: View {
                 Spacer(minLength: 24)
             }
         }
-        // Swallow clicks on empty areas — the browsing UI underneath must
-        // not be interactable while the focused view is up.
+        // Clicking any empty area collapses, Spotify-style — it also means
+        // the browsing UI underneath can never receive stray clicks.
         .contentShape(Rectangle())
-        .onTapGesture {}
-        // Collapse chevron, top-right: the top-left corner belongs to the
-        // traffic lights in this hidden-title-bar window.
+        .onTapGesture { player.showNowPlaying = false }
+        // Explicit collapse chevron as well, top-right inside the view
+        // (top-left belongs to the traffic lights).
         .overlay(alignment: .topTrailing) {
             Button { player.showNowPlaying = false } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.85))
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(.white.opacity(0.12)))
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(.white.opacity(0.18)))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .padding(16)
+            .padding(.top, 20)
+            .padding(.trailing, 20)
             .help("Collapse")
         }
         .onExitCommand { player.showNowPlaying = false }
