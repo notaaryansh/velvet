@@ -93,16 +93,23 @@ struct NowPlayingView: View {
                 }
                 .padding(.top, 12)
 
-                // Transport.
-                HStack(spacing: 34) {
+                // Transport: five equal slots spanning the artwork's width,
+                // so icon centers land on a regular grid and play/pause is
+                // pinned to the artwork's center line regardless of each
+                // glyph's own width.
+                HStack(spacing: 0) {
                     Button { player.toggleShuffle() } label: {
                         Image(systemName: "shuffle")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(player.shuffleEnabled ? AnyShapeStyle(.white)
                                                                    : AnyShapeStyle(.white.opacity(0.5)))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                     }
                     Button { player.previous() } label: {
                         Image(systemName: "backward.fill").font(.system(size: 20))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                     }
                     Button { player.togglePlay() } label: {
                         ZStack {
@@ -113,16 +120,20 @@ struct NowPlayingView: View {
                                     .font(.system(size: 32))
                             }
                         }
-                        .frame(width: 40, height: 40)
+                        .frame(height: 40)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
                     Button { player.next() } label: {
                         Image(systemName: "forward.fill").font(.system(size: 20))
+                            .frame(maxWidth: .infinity)
+                            .contentShape(Rectangle())
                     }
                     Button { showVolume.toggle() } label: {
                         Image(systemName: volumeIcon)
                             .font(.system(size: 15))
                             .foregroundStyle(.white.opacity(0.7))
-                            .frame(width: 18)
+                            .frame(maxWidth: .infinity)
                             .contentShape(Rectangle())
                     }
                     .help("Volume")
@@ -130,6 +141,7 @@ struct NowPlayingView: View {
                         VolumeSliderPopover()
                     }
                 }
+                .frame(width: 320)
                 .buttonStyle(.plain)
                 .foregroundStyle(.white)
                 .padding(.top, 18)
