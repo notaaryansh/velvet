@@ -183,7 +183,11 @@ final class LikedModel {
             // of a long library keeps appending underneath.
             tracks = try await YTMusicClient.shared.likedSongs { [weak self] partial in
                 self?.tracks = partial
+                // Hearts learn each page as it lands, not minutes later.
+                LikesStore.shared.seed(partial)
             }
+            // The full list replaces the library, dropping unliked leftovers.
+            LikesStore.shared.seed(tracks, complete: true)
         } catch {
             self.error = error.localizedDescription
         }
@@ -463,7 +467,7 @@ struct MainView: View {
                 async let history: Void = historyModel.reload()
                 _ = await (liked, playlists, history)
                 // Hearts share the liked fetch instead of re-downloading it.
-                LikesStore.shared.seed(likedModel.tracks)
+                LikesStore.shared.seed(likedModel.tracks, complete: true)
             } else {
                 LikesStore.shared.reset()
             }

@@ -344,6 +344,8 @@ final class PlayerService: NSObject {
         lastLoadAt = Date()
         NowPlayingBridge.shared.update(track: track, isPlaying: false,
                                        position: 0, duration: 0)
+        // Ground-truth the heart for the track the user is staring at.
+        LikesStore.shared.verify(track)
         plog("load: \(track.title) (\(track.id)) queue=\(queue.count) idx=\(index)")
 
         // The id comes from parsed network JSON — never trust it to be
@@ -373,6 +375,7 @@ final class PlayerService: NSObject {
             self.current = real
             if self.queue.indices.contains(self.index) { self.queue[self.index] = real }
             RecentsStore.shared.record(real)
+            LikesStore.shared.verify(real)
             NowPlayingBridge.shared.update(track: real, isPlaying: self.isPlaying,
                                            position: self.progress, duration: self.duration)
             self.plog("adopt: resolved vid=\(videoId) as \(real.title) — \(real.artist)")
