@@ -11,7 +11,7 @@ struct NowPlayingView: View {
     @State private var showVolume = false
 
     private var isLiked: Bool {
-        player.current.map { likes.isLiked($0.id) } ?? false
+        player.current.map { likes.isLiked($0) } ?? false
     }
 
     var body: some View {
@@ -137,18 +137,23 @@ struct NowPlayingView: View {
                 Spacer(minLength: 24)
             }
         }
-        // Collapse chevron, top-left like a sheet.
-        .overlay(alignment: .topLeading) {
+        // Swallow clicks on empty areas — the browsing UI underneath must
+        // not be interactable while the focused view is up.
+        .contentShape(Rectangle())
+        .onTapGesture {}
+        // Collapse chevron, top-right: the top-left corner belongs to the
+        // traffic lights in this hidden-title-bar window.
+        .overlay(alignment: .topTrailing) {
             Button { player.showNowPlaying = false } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(.white.opacity(0.1)))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(.white.opacity(0.12)))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .padding(14)
+            .padding(16)
             .help("Collapse")
         }
         .onExitCommand { player.showNowPlaying = false }

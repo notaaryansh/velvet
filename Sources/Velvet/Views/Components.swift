@@ -300,7 +300,7 @@ struct TrackRow: View {
     @State private var likes = LikesStore.shared
 
     private var isCurrent: Bool { player.current?.id == track.id }
-    private var isLiked: Bool { likes.isLiked(track.id) }
+    private var isLiked: Bool { likes.isLiked(track) }
 
     var body: some View {
         HStack(spacing: 12) {

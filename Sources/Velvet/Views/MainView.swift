@@ -463,7 +463,7 @@ struct MainView: View {
                 async let history: Void = historyModel.reload()
                 _ = await (liked, playlists, history)
                 // Hearts share the liked fetch instead of re-downloading it.
-                LikesStore.shared.seed(Set(likedModel.tracks.map(\.id)))
+                LikesStore.shared.seed(likedModel.tracks)
             } else {
                 LikesStore.shared.reset()
             }
