@@ -16,6 +16,12 @@ struct NowPlayingView: View {
 
     var body: some View {
         ZStack {
+            // Opaque floor first: the 80pt blur feathers the artwork's
+            // edges into semi-transparency, and without a solid base the
+            // browsing UI underneath bled through the whole backdrop.
+            Color(hex: 0x1B1317)
+                .ignoresSafeArea()
+
             // Backdrop: the artwork itself, blurred into a velvet wash.
             Artwork(url: player.current?.art(544)) {
                 Rectangle().fill(Color(hex: 0x2A1016))
