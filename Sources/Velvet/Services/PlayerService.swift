@@ -32,7 +32,12 @@ final class PlayerService: NSObject {
     /// The focused now-playing view, opened from the player bar.
     var showNowPlaying = false
     var lastTickAt: Date = .distantPast
+    /// How each queue slot got here (context / manual / autoplay), kept in
+    /// lockstep with `queue`. The Queue page sections and the insert
+    /// positions both derive from it.
+    var sources: [QueueSource] = []
     @ObservationIgnored private var unshuffledQueue: [Track] = []
+    @ObservationIgnored private var unshuffledSources: [QueueSource] = []
     /// Latched while an end-of-song advance is in flight: ended ticks keep
     /// arriving every 500ms during the async suggestions fetch, and without
     /// the latch next() ran once per tick, racing the queue index away from
@@ -167,10 +172,87 @@ final class PlayerService: NSObject {
             return
         }
         queue = tracks
+        sources = Array(repeating: .context, count: tracks.count)
         index = i
         if shuffleEnabled { applyShuffle() }
         RecentsStore.shared.record(queue[index])
         load(queue[index])
+    }
+
+    // MARK: - Queue editing
+
+    /// Hand-queue a song to play immediately after the current one.
+    func playNext(_ track: Track) {
+        guard current != nil, !queue.isEmpty else {
+            play(tracks: [track], at: 0)
+            return
+        }
+        insertManual(track, at: index + 1)
+    }
+
+    /// Hand-queue a song after the other hand-queued ones — ahead of the
+    /// context remainder and any autoplay tail, never buried behind it.
+    func addToQueue(_ track: Track) {
+        guard current != nil, !queue.isEmpty else {
+            play(tracks: [track], at: 0)
+            return
+        }
+        insertManual(track, at: index + 1 + manualRunLength)
+    }
+
+    /// Length of the contiguous hand-queued run right after the cursor.
+    private var manualRunLength: Int {
+        var n = 0
+        while sources.indices.contains(index + 1 + n), sources[index + 1 + n] == .manual {
+            n += 1
+        }
+        return n
+    }
+
+    /// All v1 edits land strictly AFTER the cursor, so `index`, `current`,
+    /// and the tick machinery stay untouched by construction.
+    private func insertManual(_ track: Track, at pos: Int) {
+        let p = min(max(pos, index + 1), queue.count)
+        queue.insert(track, at: p)
+        sources.insert(.manual, at: p)
+        if !unshuffledQueue.isEmpty, queue.indices.contains(index) {
+            // Keep the mirror playable: slot the song right after the
+            // current track's position in the original order.
+            let anchor = unshuffledQueue.firstIndex(of: queue[index])
+                .map { $0 + 1 } ?? unshuffledQueue.count
+            unshuffledQueue.insert(track, at: min(anchor, unshuffledQueue.count))
+            unshuffledSources.insert(.manual, at: min(anchor, unshuffledSources.count))
+        }
+    }
+
+    /// Remove an upcoming slot — strictly after the cursor; the playing
+    /// row is never removable (skip exists for that).
+    func removeUpcoming(at pos: Int) {
+        guard pos > index, queue.indices.contains(pos) else { return }
+        let removed = queue.remove(at: pos)
+        sources.remove(at: pos)
+        if let m = unshuffledQueue.firstIndex(of: removed) {
+            unshuffledQueue.remove(at: m)
+            if unshuffledSources.indices.contains(m) { unshuffledSources.remove(at: m) }
+        }
+    }
+
+    /// Remove everything after the cursor. Returns the removed slice so
+    /// the caller can offer Undo.
+    func clearUpcoming() -> [(track: Track, source: QueueSource)] {
+        guard index + 1 < queue.count else { return [] }
+        let removed = Array(zip(queue[(index + 1)...], sources[(index + 1)...]))
+            .map { (track: $0.0, source: $0.1) }
+        queue.removeSubrange((index + 1)...)
+        sources.removeSubrange((index + 1)...)
+        unshuffledQueue = []
+        unshuffledSources = []
+        return removed
+    }
+
+    func restoreUpcoming(_ items: [(track: Track, source: QueueSource)]) {
+        queue.append(contentsOf: items.map(\.track))
+        sources.append(contentsOf: items.map(\.source))
     }
 
     /// Shuffle on: current track leads, the rest of the queue randomized.
@@ -183,17 +265,29 @@ final class PlayerService: NSObject {
         } else if !unshuffledQueue.isEmpty {
             let playing = queue[index]
             queue = unshuffledQueue
+            sources = unshuffledSources.count == unshuffledQueue.count
+                ? unshuffledSources
+                : Array(repeating: .context, count: unshuffledQueue.count)
             index = queue.firstIndex(of: playing) ?? 0
         }
     }
 
     private func applyShuffle() {
         unshuffledQueue = queue
+        unshuffledSources = sources
         let playing = queue[index]
-        var rest = queue
+        let playingSource = sources.indices.contains(index) ? sources[index] : .context
+        var rest = Array(zip(queue, sources))
         rest.remove(at: index)
-        rest.shuffle()
-        queue = [playing] + rest
+        // Hand-queued songs keep their order, pinned right after the
+        // current track; only the context/autoplay remainder shuffles.
+        // (Shuffle destroying the manual queue is the single most
+        // complained-about queue bug in other players.)
+        let manual = rest.filter { $0.1 == .manual }
+        let others = rest.filter { $0.1 != .manual }.shuffled()
+        let combined = [(playing, playingSource)] + manual + others
+        queue = combined.map(\.0)
+        sources = combined.map(\.1)
         index = 0
     }
 
@@ -229,15 +323,21 @@ final class PlayerService: NSObject {
                     index = 0
                 } else {
                     queue += fresh
-                    if !unshuffledQueue.isEmpty { unshuffledQueue += fresh }
+                    sources += Array(repeating: QueueSource.autoplay, count: fresh.count)
+                    if !unshuffledQueue.isEmpty {
+                        unshuffledQueue += fresh
+                        unshuffledSources += Array(repeating: QueueSource.autoplay, count: fresh.count)
+                    }
                     index += 1
                     trimPlayedHistory()
                 }
+                guard queue.indices.contains(index) else { return }
                 RecentsStore.shared.record(queue[index])
                 load(queue[index])
             }
         } else {
             // Shuffle off: loop the queue.
+            guard !queue.isEmpty else { return }
             index = 0
             load(queue[index])
         }
@@ -322,10 +422,12 @@ final class PlayerService: NSObject {
         guard queue.count > 250, index > 50 else { return }
         let drop = index - 50
         queue.removeFirst(drop)
+        if sources.count >= drop { sources.removeFirst(drop) }
         index -= drop
         // The mirror's indices no longer line up with the original order;
         // un-shuffling hundreds of autoplay tracks later isn't meaningful.
         unshuffledQueue = []
+        unshuffledSources = []
     }
 
     private func load(_ track: Track) {
