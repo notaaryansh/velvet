@@ -278,22 +278,6 @@ final class PlayerService: NSObject {
         unshuffledSources = []
     }
 
-    /// Stop playback entirely: pause the page, clear the current track
-    /// and the system Now Playing entry. The web view stays warm.
-    func stop() {
-        eval("window.__velvetPaused = true; var p = document.getElementById('movie_player'); if (p && p.pauseVideo) { p.pauseVideo(); } else { document.querySelector('video')?.pause(); }")
-        userPaused = true
-        current = nil
-        isPlaying = false
-        isBuffering = false
-        adPlaying = false
-        progress = 0
-        duration = 0
-        advancing = false
-        nearEndObserved = false
-        NowPlayingBridge.shared.update(track: nil, isPlaying: false, position: 0, duration: 0)
-    }
-
     /// Remove everything after the cursor. Returns the removed slice so
     /// the caller can offer Undo.
     func clearUpcoming() -> [(track: Track, source: QueueSource)] {
