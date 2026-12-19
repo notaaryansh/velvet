@@ -237,6 +237,63 @@ final class PlayerService: NSObject {
         }
     }
 
+    /// Remove the PLAYING row and advance to the next upcoming track.
+    /// Only legal while something comes after it — the UI never offers
+    /// this on a final track, so a misclick can't silence the app.
+    func removeCurrentAndAdvance() {
+        guard queue.indices.contains(index), index + 1 < queue.count else { return }
+        let removed = queue.remove(at: index)
+        if sources.indices.contains(index) { sources.remove(at: index) }
+        if let m = unshuffledQueue.firstIndex(of: removed) {
+            unshuffledQueue.remove(at: m)
+            if unshuffledSources.indices.contains(m) { unshuffledSources.remove(at: m) }
+        }
+        // index now points at what was the next track.
+        RecentsStore.shared.record(queue[index])
+        load(queue[index])
+    }
+
+    /// Jump the cursor to any slot (history or upcoming) without
+    /// rebuilding the queue — skipped-over rows keep their place.
+    func jump(to pos: Int) {
+        guard queue.indices.contains(pos), pos != index else { return }
+        index = pos
+        RecentsStore.shared.record(queue[index])
+        load(queue[index])
+    }
+
+    /// Reorder an upcoming slot (both positions strictly after the
+    /// cursor). Reordering abandons the unshuffled mirror: restoring
+    /// pre-shuffle order after a hand reorder has no meaningful answer.
+    func moveUpcoming(from: Int, to: Int) {
+        guard from > index, to > index,
+              queue.indices.contains(from),
+              to <= queue.count, from != to else { return }
+        let track = queue.remove(at: from)
+        let source = sources.indices.contains(from) ? sources.remove(at: from) : .context
+        let dest = min(to > from ? to - 1 : to, queue.count)
+        queue.insert(track, at: dest)
+        sources.insert(source, at: min(dest, sources.count))
+        unshuffledQueue = []
+        unshuffledSources = []
+    }
+
+    /// Stop playback entirely: pause the page, clear the current track
+    /// and the system Now Playing entry. The web view stays warm.
+    func stop() {
+        eval("window.__velvetPaused = true; var p = document.getElementById('movie_player'); if (p && p.pauseVideo) { p.pauseVideo(); } else { document.querySelector('video')?.pause(); }")
+        userPaused = true
+        current = nil
+        isPlaying = false
+        isBuffering = false
+        adPlaying = false
+        progress = 0
+        duration = 0
+        advancing = false
+        nearEndObserved = false
+        NowPlayingBridge.shared.update(track: nil, isPlaying: false, position: 0, duration: 0)
+    }
+
     /// Remove everything after the cursor. Returns the removed slice so
     /// the caller can offer Undo.
     func clearUpcoming() -> [(track: Track, source: QueueSource)] {
@@ -328,7 +385,13 @@ final class PlayerService: NSObject {
                         unshuffledQueue += fresh
                         unshuffledSources += Array(repeating: QueueSource.autoplay, count: fresh.count)
                     }
-                    index += 1
+                    // Re-derive the advance target by the current track's id:
+                    // the user may have edited the queue during the fetch.
+                    if let p = queue.firstIndex(where: { $0.id == cur.id }) {
+                        index = p + 1
+                    } else {
+                        index = queue.count - fresh.count
+                    }
                     trimPlayedHistory()
                 }
                 guard queue.indices.contains(index) else { return }
@@ -478,7 +541,11 @@ final class PlayerService: NSObject {
             guard let real = try? await YTMusicClient.shared.resolveTrack(videoId),
                   self.current?.id == videoId else { return }
             self.current = real
-            if self.queue.indices.contains(self.index) { self.queue[self.index] = real }
+            // Address the slot by id, not position — the queue may have
+            // been reordered or edited while the lookup was in flight.
+            if let p = self.queue.firstIndex(where: { $0.id == videoId }) {
+                self.queue[p] = real
+            }
             RecentsStore.shared.record(real)
             LikesStore.shared.verify(real)
             NowPlayingBridge.shared.update(track: real, isPlaying: self.isPlaying,

@@ -148,8 +148,15 @@ struct HistoryView: View {
 struct QueueView: View {
     @State private var player = PlayerService.shared
 
-    /// Absolute queue positions after the cursor, split by source: the
-    /// contiguous hand-queued run first, then everything else.
+    /// Last few played rows shown inline — hiding history entirely made
+    /// click-to-jump read as deletion.
+    private var historyPositions: [Int] {
+        let start = max(0, player.index - 3)
+        return start < player.index ? Array(start..<player.index) : []
+    }
+
+    /// Absolute queue positions after the cursor: the contiguous
+    /// hand-queued run, then everything else.
     private var manualPositions: [Int] {
         var out: [Int] = []
         var p = player.index + 1
@@ -165,6 +172,8 @@ struct QueueView: View {
         return Array(start..<player.queue.count)
     }
 
+    private var hasUpcoming: Bool { player.index + 1 < player.queue.count }
+
     var body: some View {
         if player.queue.isEmpty || player.current == nil {
             StateMessage(icon: "list.bullet",
@@ -172,26 +181,62 @@ struct QueueView: View {
                          text: "Play something and the up-next list shows here.",
                          action: nil)
         } else {
-            ScrollView(showsIndicators: true) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    header
-                    sectionTitle("Now Playing")
-                    if player.queue.indices.contains(player.index) {
-                        TrackRow(track: player.queue[player.index], number: nil) {
-                            PlayerService.shared.togglePlay()
+            List {
+                header
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+                if !historyPositions.isEmpty {
+                    sectionTitle("Recently Played")
+                    ForEach(historyPositions, id: \.self) { pos in
+                        if player.queue.indices.contains(pos) {
+                            TrackRow(track: player.queue[pos], number: nil,
+                                     onPlay: { player.jump(to: pos) },
+                                     dimmed: true)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(EdgeInsets())
                         }
                     }
-                    if !manualPositions.isEmpty {
-                        sectionTitle("Next in Queue")
-                        rows(at: manualPositions)
-                    }
-                    if !upNextPositions.isEmpty {
-                        sectionTitle("Up Next")
-                        rows(at: upNextPositions)
-                    }
                 }
-                .padding(.bottom, 16)
+                sectionTitle("Now Playing")
+                if player.queue.indices.contains(player.index) {
+                    TrackRow(track: player.queue[player.index], number: nil,
+                             onPlay: { player.togglePlay() },
+                             onRemove: hasUpcoming ? { player.removeCurrentAndAdvance() } : nil)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets())
+                }
+                if !manualPositions.isEmpty {
+                    sectionTitle("Next in Queue")
+                    movableRows(manualPositions)
+                }
+                if !upNextPositions.isEmpty {
+                    sectionTitle("Up Next")
+                    movableRows(upNextPositions)
+                }
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+        }
+    }
+
+    /// Draggable upcoming rows; onMove offsets are section-local, so
+    /// translate to absolute queue positions for the engine.
+    @ViewBuilder
+    private func movableRows(_ positions: [Int]) -> some View {
+        ForEach(positions, id: \.self) { pos in
+            if player.queue.indices.contains(pos) {
+                TrackRow(track: player.queue[pos], number: nil,
+                         onPlay: { player.jump(to: pos) },
+                         onRemove: { player.removeUpcoming(at: pos) },
+                         dimmed: player.sources.indices.contains(pos)
+                             && player.sources[pos] == .autoplay)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets())
+            }
+        }
+        .onMove { from, to in
+            guard let local = from.first, let base = positions.first else { return }
+            player.moveUpcoming(from: positions[local], to: base + to)
         }
     }
 
@@ -231,21 +276,7 @@ struct QueueView: View {
             .padding(.horizontal, 22)
             .padding(.top, 16)
             .padding(.bottom, 4)
-    }
-
-    /// Rows addressed by absolute queue position so remove targets the
-    /// right slot even with duplicate songs in the queue.
-    @ViewBuilder
-    private func rows(at positions: [Int]) -> some View {
-        ForEach(positions, id: \.self) { pos in
-            if player.queue.indices.contains(pos) {
-                TrackRow(track: player.queue[pos], number: nil,
-                         onPlay: { player.play(tracks: player.queue, at: pos) },
-                         onRemove: { player.removeUpcoming(at: pos) },
-                         dimmed: player.sources.indices.contains(pos)
-                             && player.sources[pos] == .autoplay)
-                if pos != positions.last { RowDivider() }
-            }
-        }
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
     }
 }
