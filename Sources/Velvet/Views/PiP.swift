@@ -57,8 +57,14 @@ struct PiPView: View {
             // Artwork
             Group {
                 if let track = player.current {
+                    // The sharp 544px art needs a network fetch on first
+                    // open; the 300px every card already cached stands in
+                    // instantly, over an opaque floor so loading never
+                    // looks like a broken transparent panel.
                     Artwork(url: track.art(544)) {
-                        Rectangle().fill(Velvet.artPlaceholder)
+                        Artwork(url: track.art(300)) {
+                            Rectangle().fill(Color(hex: 0x1B1317))
+                        }
                     }
                 } else {
                     ZStack {
@@ -151,6 +157,11 @@ struct PiPView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
-        .onHover { hovering = $0 }
+        // Explicit transaction: in the borderless panel the hover-exit
+        // event lands outside any implicit animation, so the chrome's
+        // removal transition snapped instead of sliding back out.
+        .onHover { h in
+            withAnimation(.snappy(duration: 0.22)) { hovering = h }
+        }
     }
 }
