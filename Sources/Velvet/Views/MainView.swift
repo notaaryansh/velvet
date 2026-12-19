@@ -329,6 +329,7 @@ struct MainView: View {
     @State private var auth = AuthManager.shared
     @State private var player = PlayerService.shared
     @State private var toasts = ToastCenter.shared
+    @State private var updates = UpdateChecker.shared
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
 
     // Launch gating: the wave splash stays up until the preloads land
@@ -455,6 +456,37 @@ struct MainView: View {
             try? await Task.sleep(for: .seconds(1.6))
             minSplashElapsed = true
         }
+        .task { UpdateChecker.shared.checkOnLaunch() }
+        // Quiet update banner, bottom-left above the player bar; never a
+        // modal, dismiss remembers the version.
+        .overlay(alignment: .bottomLeading) {
+            if let version = updates.available, !showLaunch {
+                HStack(spacing: 8) {
+                    Text("Velvet \(version) is available")
+                        .foregroundStyle(.white.opacity(0.92))
+                    Link("Download", destination: updates.downloadURL)
+                        .foregroundStyle(.white)
+                        .underline()
+                    Button {
+                        updates.dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    .buttonStyle(.plain)
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Capsule().fill(Color(hex: 0x2A1016)))
+                .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                .padding(.leading, 16)
+                .padding(.bottom, player.current != nil ? 76 : 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: updates.available)
         .task {
             try? await Task.sleep(for: .seconds(8))
             splashTimedOut = true
