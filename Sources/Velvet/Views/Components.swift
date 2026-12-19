@@ -85,6 +85,20 @@ struct ToastView: View {
                 .buttonStyle(.plain)
                 .onHover { hoveringLink = $0 }
             }
+            if let label = toast.actionLabel, let action = toast.action {
+                Button {
+                    action()
+                    ToastCenter.shared.dismiss()
+                } label: {
+                    Text(label)
+                        .underline()
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
+            }
         }
         .font(.system(size: 12.5))
         .padding(.horizontal, 16)
