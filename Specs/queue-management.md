@@ -1,4 +1,45 @@
-# Velvet Queue Management — Spec v1 (draft for debate)
+# Velvet Queue Management — Spec v2 (post-debate)
+
+Debate outcome (three adversarial reviews): v1 ships the slim core below;
+drag-reorder, remove-current (requires a real stop() primitive), click-to-jump,
+history section, and persistence (requires restore-without-webview design and a
+stale-id strategy) move to v1.1/v1.2. The engine keeps `queue: [Track]` with a
+parallel `sources: [QueueSource]` array — the QueueItem migration was judged a
+near-total rewrite of the hot file for no v1 benefit. With every v1 mutation
+strictly AFTER the cursor, index arithmetic stays safe without generation
+counters; the heavyweight protocol below is retained as the v1.1 design.
+
+## v1 scope (this PR)
+- sources: [QueueSource] parallel to queue, maintained in lockstep everywhere
+- playNext(track): insert at index+1, source .manual
+- addToQueue(track): insert after the maximal contiguous .manual run starting
+  at index+1 (ahead of context remainder and autoplay tail)
+- removeUpcoming(at:): positions strictly > index only; hover X on queue rows
+- clearUpcoming(): removes everything after index, returns the removed slice;
+  toast "Cleared N songs · Undo" restores it (no confirm dialog)
+- Context menu on TrackRow and SongCard (first in the app): Play Next,
+  Add to Queue, Like/Unlike. (Go to Artist dropped: Track carries no artist id.)
+- Queue page: Now Playing row, "Next in Queue" (manual), "Up Next" (context +
+  autoplay, autoplay rows dimmed - the dimming IS the signal, no extra header),
+  count subtitle, Clear button. History rows no longer rendered.
+- applyShuffle keeps the manual run in order at the front; only context/autoplay
+  shuffle (cheap partition, kills Spotify's top queue complaint)
+- indices.contains guards on every load(queue[index]) call site
+- Toasts fired from views (not services - see issue #33), via ToastCenter
+  extended with an optional action button (used for Undo)
+- Nothing playing: both verbs start playback with that song (login gate applies,
+  same as any play)
+
+## Deferred and why
+- v1.1: drag-reorder + promotion, remove-current (needs stop(): pause page,
+  clear NowPlayingBridge, reset latches), click-row-moves-cursor, inline history,
+  slot-id adopt addressing (F4) and the full mutateQueue/generation protocol
+- v1.2: persistence (needs needsInitialLoad flag so play routes through load()
+  after restore (F1), slot-UUID snapshot, stale-id resolve-or-skip)
+
+---
+
+# Original v1 draft (superseded, kept for the record)
 
 ## Goals
 Users can: play a song next, add a song to the queue, see what plays next and why,
