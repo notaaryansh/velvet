@@ -373,6 +373,11 @@ struct TrackRow: View {
     let track: Track
     let number: Int?   // nil hides the index (e.g. History)
     let onPlay: () -> Void
+    /// Queue page: hover ✕ to drop this row from the upcoming list.
+    /// Reserved-slot pattern, so columns never shift (see the heart).
+    var onRemove: (() -> Void)? = nil
+    /// Autoplay rows render dimmed — the "this is speculative" signal.
+    var dimmed = false
 
     @State private var hovering = false
     @State private var player = PlayerService.shared
@@ -462,7 +467,25 @@ struct TrackRow: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
+
+            // Remove slot exists only on surfaces that pass onRemove, so
+            // other lists keep their column layout untouched.
+            if let onRemove {
+                ZStack {
+                    if hovering {
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Remove from Queue")
+                    }
+                }
+                .frame(width: 22)
+            }
         }
+        .opacity(dimmed ? 0.55 : 1)
         .padding(.horizontal, 22)
         .padding(.vertical, 9)
         .background(hovering ? Velvet.rowHover : .clear)
