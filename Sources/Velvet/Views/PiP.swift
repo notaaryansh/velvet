@@ -151,6 +151,11 @@ struct PiPView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
-        .onHover { hovering = $0 }
+        // Explicit transaction: in the borderless panel the hover-exit
+        // event lands outside any implicit animation, so the chrome's
+        // removal transition snapped instead of sliding back out.
+        .onHover { h in
+            withAnimation(.snappy(duration: 0.22)) { hovering = h }
+        }
     }
 }
