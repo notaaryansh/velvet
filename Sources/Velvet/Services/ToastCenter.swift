@@ -15,6 +15,11 @@ final class ToastCenter {
         /// Tappable suffix ("Liked Songs"); nil renders plain text only.
         let linkText: String?
         let destination: NavSection?
+        /// Inline action button ("Undo"); runs the handler and dismisses.
+        let actionLabel: String?
+        let action: (() -> Void)?
+
+        static func == (l: Toast, r: Toast) -> Bool { l.id == r.id }
     }
 
     private(set) var toast: Toast?
@@ -22,8 +27,10 @@ final class ToastCenter {
 
     private init() {}
 
-    func show(_ text: String, linkText: String? = nil, destination: NavSection? = nil) {
-        toast = Toast(id: UUID(), text: text, linkText: linkText, destination: destination)
+    func show(_ text: String, linkText: String? = nil, destination: NavSection? = nil,
+              actionLabel: String? = nil, action: (() -> Void)? = nil) {
+        toast = Toast(id: UUID(), text: text, linkText: linkText, destination: destination,
+                      actionLabel: actionLabel, action: action)
         dismissTask?.cancel()
         dismissTask = Task {
             try? await Task.sleep(for: .seconds(3))

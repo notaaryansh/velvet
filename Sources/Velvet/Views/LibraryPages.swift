@@ -148,19 +148,104 @@ struct HistoryView: View {
 struct QueueView: View {
     @State private var player = PlayerService.shared
 
+    /// Absolute queue positions after the cursor, split by source: the
+    /// contiguous hand-queued run first, then everything else.
+    private var manualPositions: [Int] {
+        var out: [Int] = []
+        var p = player.index + 1
+        while player.sources.indices.contains(p), player.sources[p] == .manual {
+            out.append(p); p += 1
+        }
+        return out
+    }
+
+    private var upNextPositions: [Int] {
+        let start = player.index + 1 + manualPositions.count
+        guard start < player.queue.count else { return [] }
+        return Array(start..<player.queue.count)
+    }
+
     var body: some View {
-        if player.queue.isEmpty {
+        if player.queue.isEmpty || player.current == nil {
             StateMessage(icon: "list.bullet",
                          title: "Queue is empty",
                          text: "Play something and the up-next list shows here.",
                          action: nil)
         } else {
-            TrackList(tracks: player.queue,
-                      title: "Queue",
-                      subtitle: "\(player.queue.count) songs",
-                      emptyIcon: "list.bullet",
-                      emptyTitle: "Queue is empty",
-                      emptyText: "Play something and the up-next list shows here.")
+            ScrollView(showsIndicators: true) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    header
+                    sectionTitle("Now Playing")
+                    if player.queue.indices.contains(player.index) {
+                        TrackRow(track: player.queue[player.index], number: nil) {
+                            PlayerService.shared.togglePlay()
+                        }
+                    }
+                    if !manualPositions.isEmpty {
+                        sectionTitle("Next in Queue")
+                        rows(at: manualPositions)
+                    }
+                    if !upNextPositions.isEmpty {
+                        sectionTitle("Up Next")
+                        rows(at: upNextPositions)
+                    }
+                }
+                .padding(.bottom, 16)
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Queue")
+                    .font(.system(size: 26, weight: .bold))
+                let upcoming = max(player.queue.count - player.index - 1, 0)
+                Text("\(upcoming) upcoming")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("Clear Queue") {
+                let removed = player.clearUpcoming()
+                guard !removed.isEmpty else { return }
+                ToastCenter.shared.show(
+                    "Cleared \(removed.count) song\(removed.count == 1 ? "" : "s")",
+                    actionLabel: "Undo") {
+                        PlayerService.shared.restoreUpcoming(removed)
+                    }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Velvet.accent)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 4)
+        .padding(.bottom, 6)
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 22)
+            .padding(.top, 16)
+            .padding(.bottom, 4)
+    }
+
+    /// Rows addressed by absolute queue position so remove targets the
+    /// right slot even with duplicate songs in the queue.
+    @ViewBuilder
+    private func rows(at positions: [Int]) -> some View {
+        ForEach(positions, id: \.self) { pos in
+            if player.queue.indices.contains(pos) {
+                TrackRow(track: player.queue[pos], number: nil,
+                         onPlay: { player.play(tracks: player.queue, at: pos) },
+                         onRemove: { player.removeUpcoming(at: pos) },
+                         dimmed: player.sources.indices.contains(pos)
+                             && player.sources[pos] == .autoplay)
+                if pos != positions.last { RowDivider() }
+            }
         }
     }
 }

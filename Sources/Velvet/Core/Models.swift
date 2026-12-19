@@ -58,6 +58,12 @@ enum SearchFilter: String, CaseIterable, Identifiable {
 
 }
 
+/// Why a track sits in the queue: part of the context the user pressed
+/// play on, queued by hand, or appended by autoplay continuation.
+enum QueueSource: String, Codable {
+    case context, manual, autoplay
+}
+
 /// "A & B" / "A, B" credits reduce to the first-named artist — the one
 /// rule shared by recents ranking and liked-song matching.
 func primaryArtistCredit(_ artist: String) -> String {

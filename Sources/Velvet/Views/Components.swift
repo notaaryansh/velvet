@@ -85,6 +85,20 @@ struct ToastView: View {
                 .buttonStyle(.plain)
                 .onHover { hoveringLink = $0 }
             }
+            if let label = toast.actionLabel, let action = toast.action {
+                Button {
+                    action()
+                    ToastCenter.shared.dismiss()
+                } label: {
+                    Text(label)
+                        .underline()
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.white)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
+            }
         }
         .font(.system(size: 12.5))
         .padding(.horizontal, 16)
@@ -136,6 +150,31 @@ struct VolumeSlider: View {
         .frame(width: 22, height: 120)
         .padding(.horizontal, 12)
         .padding(.vertical, 14)
+    }
+}
+
+/// Queue and like verbs for a track's context menu — identical on every
+/// track surface. Toasts fire here, in the view layer.
+struct TrackContextMenu: View {
+    let track: Track
+
+    var body: some View {
+        Button("Play Next") {
+            PlayerService.shared.playNext(track)
+            if PlayerService.shared.current != nil {
+                ToastCenter.shared.show("Playing next")
+            }
+        }
+        Button("Add to Queue") {
+            PlayerService.shared.addToQueue(track)
+            if PlayerService.shared.current != nil {
+                ToastCenter.shared.show("Added to", linkText: "Queue", destination: .queue)
+            }
+        }
+        Divider()
+        Button(LikesStore.shared.isLiked(track) ? "Remove from Liked Songs" : "Add to Liked Songs") {
+            Task { await LikesStore.shared.toggle(track) }
+        }
     }
 }
 
@@ -334,6 +373,11 @@ struct TrackRow: View {
     let track: Track
     let number: Int?   // nil hides the index (e.g. History)
     let onPlay: () -> Void
+    /// Queue page: hover ✕ to drop this row from the upcoming list.
+    /// Reserved-slot pattern, so columns never shift (see the heart).
+    var onRemove: (() -> Void)? = nil
+    /// Autoplay rows render dimmed — the "this is speculative" signal.
+    var dimmed = false
 
     @State private var hovering = false
     @State private var player = PlayerService.shared
@@ -423,7 +467,25 @@ struct TrackRow: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
                 .frame(width: 44, alignment: .trailing)
+
+            // Remove slot exists only on surfaces that pass onRemove, so
+            // other lists keep their column layout untouched.
+            if let onRemove {
+                ZStack {
+                    if hovering {
+                        Button(action: onRemove) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Remove from Queue")
+                    }
+                }
+                .frame(width: 22)
+            }
         }
+        .opacity(dimmed ? 0.55 : 1)
         .padding(.horizontal, 22)
         .padding(.vertical, 9)
         .background(hovering ? Velvet.rowHover : .clear)
@@ -431,5 +493,6 @@ struct TrackRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2, perform: onPlay)
         .onTapGesture(perform: onPlay)
+        .contextMenu { TrackContextMenu(track: track) }
     }
 }
