@@ -640,5 +640,6 @@ struct SongCard: View {
         .contentShape(Rectangle())
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hovering = h } }
         .onTapGesture(perform: onPlay)
+        .contextMenu { TrackContextMenu(track: track) }
     }
 }

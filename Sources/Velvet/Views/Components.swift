@@ -153,6 +153,31 @@ struct VolumeSlider: View {
     }
 }
 
+/// Queue and like verbs for a track's context menu — identical on every
+/// track surface. Toasts fire here, in the view layer.
+struct TrackContextMenu: View {
+    let track: Track
+
+    var body: some View {
+        Button("Play Next") {
+            PlayerService.shared.playNext(track)
+            if PlayerService.shared.current != nil {
+                ToastCenter.shared.show("Playing next")
+            }
+        }
+        Button("Add to Queue") {
+            PlayerService.shared.addToQueue(track)
+            if PlayerService.shared.current != nil {
+                ToastCenter.shared.show("Added to", linkText: "Queue", destination: .queue)
+            }
+        }
+        Divider()
+        Button(LikesStore.shared.isLiked(track) ? "Remove from Liked Songs" : "Add to Liked Songs") {
+            Task { await LikesStore.shared.toggle(track) }
+        }
+    }
+}
+
 /// Hairline divider indented past the artwork column.
 struct RowDivider: View {
     var body: some View {
@@ -445,5 +470,6 @@ struct TrackRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2, perform: onPlay)
         .onTapGesture(perform: onPlay)
+        .contextMenu { TrackContextMenu(track: track) }
     }
 }
