@@ -30,6 +30,7 @@ final class RecentsStore {
         }
         plays[track.id, default: 0] += 1
         save()
+        StarPrompt.shared.notePlay()
     }
 
     /// Tracks played more than once, heaviest rotation first.
