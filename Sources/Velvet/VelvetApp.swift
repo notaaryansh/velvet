@@ -53,5 +53,63 @@ struct VelvetApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unifiedCompact)
+        .commands { PlaybackCommands() }
+    }
+}
+
+/// The Playback menu: transport, shuffle, like, and the focused view,
+/// all keyboard-first. Space is the play/pause key, like every player.
+struct PlaybackCommands: Commands {
+    var body: some Commands {
+        CommandMenu("Playback") {
+            Button("Play/Pause") {
+                // Space must still type a space while a text field is
+                // editing — re-insert it there instead of toggling.
+                if let editor = NSApp.keyWindow?.firstResponder as? NSTextView,
+                   editor.isFieldEditor {
+                    editor.insertText(" ", replacementRange: editor.selectedRange())
+                } else {
+                    PlayerService.shared.togglePlay()
+                }
+            }
+            .keyboardShortcut(.space, modifiers: [])
+
+            Button("Next") { PlayerService.shared.next() }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+            Button("Previous") { PlayerService.shared.previous() }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+
+            Divider()
+
+            Button("Toggle Shuffle") { PlayerService.shared.toggleShuffle() }
+                .keyboardShortcut("s", modifiers: .command)
+            Button("Toggle Liked") {
+                if let track = PlayerService.shared.current {
+                    Task { await LikesStore.shared.toggle(track) }
+                }
+            }
+            .keyboardShortcut("l", modifiers: .command)
+
+            Divider()
+
+            Button("Volume Up") {
+                let p = PlayerService.shared
+                p.setVolume(min(p.volume + 0.1, 1))
+            }
+            .keyboardShortcut(.upArrow, modifiers: .command)
+            Button("Volume Down") {
+                let p = PlayerService.shared
+                p.setVolume(max(p.volume - 0.1, 0))
+            }
+            .keyboardShortcut(.downArrow, modifiers: .command)
+
+            Divider()
+
+            Button("Show Now Playing") {
+                let p = PlayerService.shared
+                if p.current != nil { p.showNowPlaying.toggle() }
+            }
+            .keyboardShortcut("y", modifiers: .command)
+        }
     }
 }
