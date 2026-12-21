@@ -329,6 +329,7 @@ struct MainView: View {
     @State private var player = PlayerService.shared
     @State private var toasts = ToastCenter.shared
     @State private var updates = UpdateChecker.shared
+    @State private var starPrompt = StarPrompt.shared
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
 
     // Launch gating: splash stays up until preloads land, with a minimum display
@@ -485,6 +486,42 @@ struct MainView: View {
             }
         }
         .animation(.snappy(duration: 0.3), value: updates.available)
+        // Star ask, same quiet capsule as updates; update banner wins the slot.
+        .overlay(alignment: .bottomLeading) {
+            if starPrompt.visible, updates.available == nil, !showLaunch {
+                HStack(spacing: 8) {
+                    Text("Enjoying Velvet?")
+                        .foregroundStyle(.white.opacity(0.92))
+                    Button {
+                        starPrompt.star()
+                    } label: {
+                        Text("Star it on GitHub")
+                            .underline()
+                            .fontWeight(.semibold)
+                            .foregroundStyle(.white)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        starPrompt.decline()
+                    } label: {
+                        Text("No thanks")
+                            .foregroundStyle(.white.opacity(0.55))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .font(.system(size: 12))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Capsule().fill(Color(hex: 0x2A1016)))
+                .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                .padding(.leading, 16)
+                .padding(.bottom, player.current != nil ? 76 : 16)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: starPrompt.visible)
         .task {
             try? await Task.sleep(for: .seconds(8))
             splashTimedOut = true
@@ -663,6 +700,11 @@ struct SettingsSheet: View {
 
             Button("Clear Recent Searches") {
                 UserDefaults.standard.removeObject(forKey: "velvet.recentSearches")
+            }
+            .controlSize(.small)
+
+            Button("Star Velvet on GitHub") {
+                StarPrompt.shared.star()
             }
             .controlSize(.small)
 
