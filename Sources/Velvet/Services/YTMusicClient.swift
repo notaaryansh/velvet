@@ -283,6 +283,31 @@ final class YTMusicClient {
         return nil
     }
 
+    /// Add a song to one of the account's playlists. Edit endpoints take
+    /// the bare playlist id — the browse "VL" prefix must be stripped.
+    func addToPlaylist(videoId: String, playlistId: String) async throws {
+        let bare = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let json = try await request("browse/edit_playlist", body: [
+            "playlistId": bare,
+            "actions": [["action": "ACTION_ADD_VIDEO", "addedVideoId": videoId]],
+        ])
+        guard json.findFirst("status")?.string == "STATUS_SUCCEEDED" else {
+            throw APIError.badResponse
+        }
+    }
+
+    /// Create a private playlist; returns its id (bare, no VL prefix).
+    func createPlaylist(title: String) async throws -> String {
+        let json = try await request("playlist/create", body: [
+            "title": title,
+            "privacyStatus": "PRIVATE",
+        ])
+        guard let id = json.findFirst("playlistId")?.string else {
+            throw APIError.badResponse
+        }
+        return id
+    }
+
     /// Like / unlike a song in the signed-in account's library.
     func rate(_ videoId: String, liked: Bool) async throws {
         _ = try await request(liked ? "like/like" : "like/removelike",

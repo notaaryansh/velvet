@@ -455,6 +455,12 @@ struct MainView: View {
                                     set: { auth.showLogin = $0 })) {
             LoginSheet()
         }
+        // "New Playlist…" from any context menu lands here.
+        .sheet(item: Binding(get: { PlaylistsStore.shared.newPlaylistTrack },
+                             set: { PlaylistsStore.shared.newPlaylistTrack = $0 })) { track in
+            NewPlaylistSheet(track: track)
+        }
+        .task { PlaylistsStore.shared.loadIfNeeded() }
         // The launch icon sits over everything and crossfades away once
         // the preloads land; the window itself is transparent meanwhile.
         .overlay {
