@@ -152,6 +152,49 @@ struct VolumeSlider: View {
     }
 }
 
+/// The speaker popover: volume slider plus, when the Mac has more than
+/// one output, a device picker (sets the system default, like Control
+/// Center's). Shared by the player bar and the focused view.
+struct VolumePopover: View {
+    @State private var player = PlayerService.shared
+    @State private var outputs = AudioOutputs.shared
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VolumeSlider(value: player.volume) { player.setVolume($0) }
+            if outputs.devices.count > 1 {
+                Divider()
+                    .padding(.horizontal, 10)
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(outputs.devices) { device in
+                        Button {
+                            outputs.select(device)
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .opacity(device.id == outputs.currentID ? 1 : 0)
+                                    .frame(width: 12)
+                                Text(device.name)
+                                    .font(.system(size: 12))
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(SuggestionButtonStyle())
+                    }
+                }
+                .padding(.vertical, 8)
+                .frame(width: 220)
+            }
+        }
+        .onAppear { outputs.refresh() }
+    }
+}
+
 /// Queue and like verbs for a track's context menu — identical on every
 /// track surface. Toasts fire here, in the view layer.
 struct TrackContextMenu: View {

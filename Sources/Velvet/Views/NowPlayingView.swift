@@ -140,7 +140,7 @@ struct NowPlayingView: View {
                     }
                     .help("Volume")
                     .popover(isPresented: $showVolume, arrowEdge: .top) {
-                        VolumeSlider(value: player.volume) { player.setVolume($0) }
+                        VolumePopover()
                     }
                 }
                 .frame(width: 320)
