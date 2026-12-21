@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Bottom transport bar, Apple Music / Kaset style: compact art + titles on
-/// the left, centered now-playing capsule with transport and inline scrubber,
-/// PiP on the right. Vibrant backing, hairline top divider.
+/// Bottom transport bar, Apple Music / Kaset style: art + titles left, centered
+/// capsule with transport and inline scrubber, PiP right.
 struct PlayerBar: View {
     @State private var player = PlayerService.shared
     @State private var scrubbing = false

@@ -4,11 +4,8 @@ import QStream
 import Observation
 import SwiftUI
 
-/// Singleton playback engine: one hidden WKWebView loads
-/// music.youtube.com/watch?v=… and plays through WebKit (DRM-capable).
-/// An injected observer script streams state back over the EventBus;
-/// Velvet's own queue is the source of truth — if YouTube auto-advances
-/// on its own, we immediately steer back to our queue.
+/// Singleton playback engine: a hidden WKWebView plays music.youtube.com (DRM-capable),
+/// an injected observer streams state over the EventBus; Velvet's queue is the source of truth — if YouTube auto-advances, steer back.
 @MainActor
 @Observable
 final class PlayerService: NSObject {
@@ -32,29 +29,24 @@ final class PlayerService: NSObject {
     /// The focused now-playing view, opened from the player bar.
     var showNowPlaying = false
     var lastTickAt: Date = .distantPast
-    /// How each queue slot got here (context / manual / autoplay), kept in
-    /// lockstep with `queue`. The Queue page sections and the insert
-    /// positions both derive from it.
+    /// How each queue slot got here (context / manual / autoplay), kept in lockstep
+    /// with `queue`; Queue page sections and insert positions derive from it.
     var sources: [QueueSource] = []
     @ObservationIgnored private var unshuffledQueue: [Track] = []
     @ObservationIgnored private var unshuffledSources: [QueueSource] = []
-    /// Latched while an end-of-song advance is in flight: ended ticks keep
-    /// arriving every 500ms during the async suggestions fetch, and without
-    /// the latch next() ran once per tick, racing the queue index away from
-    /// the playing video (frozen playhead).
+    /// Latched while an end-of-song advance is in flight: ended ticks keep arriving
+    /// every 500ms during the async fetch; without it next() ran once per tick.
     @ObservationIgnored private var advancing = false
-    /// True once ticks showed real playback inside the last ~8s of the
-    /// track — the trustworthy "this song genuinely reached its end"
-    /// signal, immune to manual seeking (unlike wall-clock heuristics).
+    /// True once ticks showed real playback inside the last ~8s — the trustworthy
+    /// end-of-song signal, immune to manual seeking (unlike wall-clock heuristics).
     @ObservationIgnored private var nearEndObserved = false
     @ObservationIgnored private var loggedMismatch = false
     /// Set on wake from sleep: the next id mismatch adopts what's playing
     /// (with real metadata) instead of steering back to a stale track.
     @ObservationIgnored private var adoptReality = false
 
-    /// Debug trace for playback decisions (tail -f /tmp/velvet-player.log).
-    /// Dev builds only: release must not do per-tick file I/O or leave
-    /// listening history in a world-readable temp file.
+    /// Debug trace for playback decisions (tail -f /tmp/velvet-player.log). Dev only:
+    /// release must not do per-tick file I/O or leave history in a world-readable file.
     private func plog(_ msg: String) {
         #if DEBUG
         let line = "\(Date()) \(msg)\n"
@@ -133,9 +125,8 @@ final class PlayerService: NSObject {
         config.websiteDataStore = .default()
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // Neuter the page's Media Session API before any site script runs:
-        // WebKit would otherwise register its own Now Playing entry for the
-        // hidden player, duplicating Velvet's native one.
+        // Neuter the page's Media Session API before any site script runs: WebKit
+        // would otherwise register a duplicate Now Playing entry for the hidden player.
         let sessionStub = WKUserScript(source: Self.mediaSessionStubJS,
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: false)
@@ -237,9 +228,8 @@ final class PlayerService: NSObject {
         }
     }
 
-    /// Remove the PLAYING row and advance to the next upcoming track.
-    /// Only legal while something comes after it — the UI never offers
-    /// this on a final track, so a misclick can't silence the app.
+    /// Remove the PLAYING row and advance. Only legal while something follows —
+    /// the UI never offers this on a final track, so a misclick can't silence the app.
     func removeCurrentAndAdvance() {
         guard queue.indices.contains(index), index + 1 < queue.count else { return }
         let removed = queue.remove(at: index)
@@ -262,9 +252,8 @@ final class PlayerService: NSObject {
         load(queue[index])
     }
 
-    /// Reorder an upcoming slot (both positions strictly after the
-    /// cursor). Reordering abandons the unshuffled mirror: restoring
-    /// pre-shuffle order after a hand reorder has no meaningful answer.
+    /// Reorder an upcoming slot (both positions strictly after the cursor). Abandons the
+    /// unshuffled mirror: restoring pre-shuffle order after a hand reorder has no meaningful answer.
     func moveUpcoming(from: Int, to: Int) {
         guard from > index, to > index,
               queue.indices.contains(from),
@@ -320,10 +309,8 @@ final class PlayerService: NSObject {
         let playingSource = sources.indices.contains(index) ? sources[index] : .context
         var rest = Array(zip(queue, sources))
         rest.remove(at: index)
-        // Hand-queued songs keep their order, pinned right after the
-        // current track; only the context/autoplay remainder shuffles.
-        // (Shuffle destroying the manual queue is the single most
-        // complained-about queue bug in other players.)
+        // Hand-queued songs keep their order, pinned right after the current track;
+        // only the context/autoplay remainder shuffles.
         let manual = rest.filter { $0.1 == .manual }
         let others = rest.filter { $0.1 != .manual }.shuffled()
         let combined = [(playing, playingSource)] + manual + others
@@ -411,18 +398,15 @@ final class PlayerService: NSObject {
         applyVolume()
     }
 
-    /// Loudness perception is roughly logarithmic, so feeding the slider
-    /// fraction straight into `video.volume` crams all the audible change
-    /// into the bottom of the track. A square curve makes the slider feel
-    /// linear: `volume` stays the UI fraction, this is what the player gets.
+    /// Loudness perception is roughly logarithmic; a square curve makes the slider
+    /// feel linear. `volume` stays the UI fraction, this is what the player gets.
     private var appliedVolume: Double { volume * volume }
 
     /// YTM's player-API volume scale (0-100), with the perceptual curve.
     private var volumePercent: Int { Int((appliedVolume * 100).rounded()) }
 
-    /// Internal so the navigation delegate can re-push the volume after
-    /// every watch-page load — each navigation wipes the page's JS state,
-    /// which used to snap new songs back to YTM's own (full) volume.
+    /// Internal so the navigation delegate can re-push the volume after every
+    /// watch-page load — each navigation wipes the page's JS state.
     func applyVolume() {
         eval("""
         (function(){
@@ -462,9 +446,8 @@ final class PlayerService: NSObject {
 
     // MARK: - Internals
 
-    /// Autoplay appends suggestions forever; without a bound an overnight
-    /// session grows the queue (and its unshuffled mirror) indefinitely.
-    /// Keep a window of recent history behind the cursor and drop the rest.
+    /// Autoplay appends suggestions forever; without a bound an overnight session grows
+    /// the queue indefinitely. Keep a window of recent history behind the cursor.
     private func trimPlayedHistory() {
         guard queue.count > 250, index > 50 else { return }
         let drop = index - 50
@@ -512,9 +495,8 @@ final class PlayerService: NSObject {
         wv.load(URLRequest(url: url))
     }
 
-    /// Track the playing video id so ticks line up again, then swap in its
-    /// real title/artist/art as soon as the lookup lands. Until then the
-    /// previous metadata shows, briefly, instead of forever.
+    /// Track the playing video id so ticks line up again, then swap in its real
+    /// title/artist/art when the lookup lands; the previous metadata shows briefly meanwhile.
     private func adopt(videoId: String, from previous: Track) {
         let placeholder = Track(id: videoId, title: previous.title, artist: previous.artist,
                                 durationText: "", thumbnail: previous.thumbnail)
@@ -555,12 +537,8 @@ final class PlayerService: NSObject {
         guard let cur = current else { return }
         let sinceLoad = Date().timeIntervalSince(lastLoadAt)
 
-        // Ad break: audio is an ad, not our song. Freeze progress, never
-        // advance — the real track starts when the ad class clears.
-        // YTM's ad markers also flash for a moment during page init, even on
-        // Premium accounts where no ad ever plays, so only surface the
-        // "Advertisement" label once the markers persist; progress stays
-        // frozen either way, and the label clears the instant they drop.
+        // Ad break: freeze progress, never advance. YTM's ad markers also flash during
+        // page init even on Premium, so only surface the label once the markers persist.
         if tick.ad {
             let since = adMarkerSince ?? Date()
             adMarkerSince = since
@@ -572,26 +550,19 @@ final class PlayerService: NSObject {
         adMarkerSince = nil
         adPlaying = false
 
-        // YouTube drifted to a different song (its autoplay/radio took over).
-        // Our queue is the source of truth, so steer BACK to the current track
-        // once — never advance. If it still mismatches (YTM serves the same
-        // song under a different id), stop fighting and just let it play so we
-        // don't loop. We NEVER call next() here — that was the skip bug.
+        // YouTube drifted to a different song; our queue is the source of truth, so steer
+        // BACK once. If it still mismatches, let it play — NEVER call next() here (skip bug).
         if !tick.videoId.isEmpty, tick.videoId != cur.id, sinceLoad > 10 {
-            // After sleep, YTM has usually rolled on by itself; steering
-            // back would restart a song from hours ago. Accept what's
-            // actually playing, with its real metadata.
+            // After sleep YTM has usually rolled on; steering back would restart
+            // a song from hours ago. Accept what's actually playing.
             if adoptReality {
                 adoptReality = false
                 plog("wake: adopting what's actually playing, vid=\(tick.videoId)")
                 adopt(videoId: tick.videoId, from: cur)
                 return
             }
-            // YTM is gapless: at a song's end it swaps straight to the next
-            // video and `ended` never sticks. A video change right after we
-            // observed the final seconds IS the natural end — advance our
-            // own queue instead of re-asserting (which restarted the song,
-            // then lost the fight and froze the UI).
+            // YTM is gapless: `ended` never sticks, so a video change right after the
+            // observed final seconds IS the natural end — advance instead of re-asserting.
             if nearEndObserved, !advancing {
                 plog("advance: YTM rolled to \(tick.videoId) at end of \(cur.title) — advancing our queue")
                 advancing = true
@@ -604,11 +575,8 @@ final class PlayerService: NSObject {
                 lastReassertAt = Date()
                 load(cur)
             } else if reassertCount >= 1 {
-                // The steer didn't stick: YTM is playing a different id —
-                // either this song under an equivalent id, or a genuinely
-                // different song (post-sleep drift). Adopt the playing id so
-                // ticks match again, and resolve its REAL metadata — keeping
-                // the old title here mislabeled whatever was actually on.
+                // The steer didn't stick (equivalent id, or post-sleep drift): adopt the
+                // playing id so ticks match, and resolve its REAL metadata.
                 plog("adopt: tracking vid=\(tick.videoId), resolving its metadata")
                 adopt(videoId: tick.videoId, from: cur)
             }
@@ -623,19 +591,12 @@ final class PlayerService: NSObject {
             return
         }
 
-        // Advance only when the *song* truly finished. A track cannot end
-        // before roughly its own duration has elapsed in real wall-clock time,
-        // so require that much time since load. This defeats "unplayable"
-        // tracks (e.g. restricted Prince songs) that load correct metadata but
-        // fire `ended` immediately with currentTime snapped to the end — the
-        // old cause of "plays a few seconds, then skips".
+        // Advance only when the *song* truly finished: this defeats "unplayable" restricted
+        // tracks that fire `ended` immediately with currentTime snapped to the end.
         if tick.ended, tick.duration > 1, tick.time >= tick.duration - 2,
            durationLooksLikeCurrentTrack(tick.duration) {
-            // Advance on OBSERVED completion: we must have watched playback
-            // reach the final stretch. Wall-clock guards broke after manual
-            // seeks (advance never fired; YTM autoplayed underneath and the
-            // UI froze on mismatched ticks). sinceLoad>8 still defeats
-            // restricted tracks that fire `ended` instantly on load.
+            // Advance on OBSERVED completion: wall-clock guards broke after manual seeks.
+            // sinceLoad>8 still defeats restricted tracks firing `ended` instantly on load.
             if !advancing, nearEndObserved, sinceLoad > 8 {
                 plog("advance: ended observed for \(cur.title)")
                 advancing = true
@@ -690,9 +651,8 @@ final class PlayerService: NSObject {
         }
     }
 
-    /// Replaces navigator.mediaSession with an inert stub at document start,
-    /// so the site can never hand WebKit the metadata and action handlers it
-    /// uses to publish a competing system Now Playing entry.
+    /// Replaces navigator.mediaSession with an inert stub at document start, so the
+    /// site can never hand WebKit the hooks to publish a competing Now Playing entry.
     private static let mediaSessionStubJS = """
     (function () {
       try {
@@ -716,9 +676,8 @@ final class PlayerService: NSObject {
     (function () {
       if (window.__velvet) return;
       window.__velvet = true;
-      // Each navigation starts with fresh JS state; restore the volume the
-      // user set from the page-persistent copy so a new song never blasts
-      // at YTM's default level before the native side catches up.
+      // Each navigation starts with fresh JS state; restore the saved volume so a
+      // new song never blasts at YTM's default before the native side catches up.
       try {
         var saved = parseInt(localStorage.getItem('velvetVolPct') || '', 10);
         if (!isNaN(saved)) { window.__velvetVolPct = saved; }

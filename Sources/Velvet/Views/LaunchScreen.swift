@@ -1,10 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Flips the hosting NSWindow between transparent (splash: no backdrop, no
-/// shadow, no traffic lights — just the floating icon) and normal. Applies
-/// SYNCHRONOUSLY the moment the view lands in a window, so the window never
-/// flashes its opaque frame before the splash takes over.
+/// Flips the hosting NSWindow between transparent (splash) and normal, applied
+/// SYNCHRONOUSLY on landing in a window so the opaque frame never flashes first.
 struct WindowTransparency: NSViewRepresentable {
     var transparent: Bool
 
@@ -44,9 +42,8 @@ struct WindowTransparency: NSViewRepresentable {
     }
 }
 
-/// Launch screen: dark backdrop with the app icon centered, its waves
-/// gently animating while the app preloads. MainView crossfades it away
-/// once everything is warm.
+/// Launch screen: app icon with animating waves while the app preloads;
+/// MainView crossfades it away once everything is warm.
 struct LaunchWaves: View {
     var body: some View {
         ZStack {

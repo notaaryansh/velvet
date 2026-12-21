@@ -1,11 +1,7 @@
 import Foundation
 
-/// Bounded moving-window cache of fully-parsed detail pages (playlists /
-/// albums / artists), mirroring ArtworkCache's model: most-recently-used
-/// pages stay decoded in memory, oldest fall out past the window size.
-/// Pages served from the window render instantly; a network refresh only
-/// happens once an entry goes stale, so re-opening a playlist doesn't
-/// re-fetch or re-render anything.
+/// Bounded LRU of parsed detail pages (albums/artists): window hits render
+/// instantly, refresh happens only once an entry goes stale.
 @MainActor
 final class PageCache {
     static let shared = PageCache()

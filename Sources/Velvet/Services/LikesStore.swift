@@ -1,18 +1,8 @@
 import Foundation
 import Observation
 
-/// Which songs the signed-in account has liked, shared across every heart
-/// in the app. Four layers, each covering the gaps of the one before:
-///
-/// 1. Disk snapshot: the library persists across launches, so hearts are
-///    right at first render, even offline — no seeding race.
-/// 2. Progressive seeding: the streaming liked-songs fetch updates the
-///    store page by page, then completely.
-/// 3. Normalized matching: YTM serves the same song under different video
-///    ids, so "title|artist" keys (stripped of remaster/feat. noise) catch
-///    liked songs played from anywhere.
-/// 4. Verified overrides: the watch-next endpoint carries the account's
-///    actual like state for a video id; verified answers beat everything.
+/// Liked state for every heart, four layers (each covers the last's gaps):
+/// disk snapshot, progressive seeding, normalized matching, verified overrides.
 @MainActor
 @Observable
 final class LikesStore {
@@ -48,16 +38,14 @@ final class LikesStore {
 
     // MARK: - Matching
 
-    /// Regexes compiled once — pairKey runs on seeding and heart renders,
-    /// and `replacingOccurrences(options: .regularExpression)` recompiles
-    /// its pattern on every call.
+    /// Compiled once — pairKey runs on seeding and heart renders, and
+    /// `replacingOccurrences(options: .regularExpression)` recompiles every call.
     private static let qualifiers = try! NSRegularExpression(pattern: #"[\(\[][^\)\]]*[\)\]]"#)
     private static let featTail = try! NSRegularExpression(pattern: #"\b(feat|ft)\.?\s.*$"#)
     private static let punctuation = try! NSRegularExpression(pattern: #"[^\p{L}\p{N}\s]"#)
 
-    /// Normalize hard: lowercase, drop (…)/[…] qualifiers (remasters, live
-    /// takes), cut feat./ft. tails, strip punctuation, collapse spaces.
-    /// Artist reduces to the primary credit before any join.
+    /// Normalize hard: lowercase, drop (…)/[…] qualifiers, cut feat./ft. tails,
+    /// strip punctuation, collapse spaces; artist reduces to the primary credit.
     static func pairKey(title: String, artist: String) -> String {
         func clean(_ s: String) -> String {
             var t = s.lowercased()
@@ -86,10 +74,8 @@ final class LikesStore {
 
     // MARK: - Seeding
 
-    /// Merge a (possibly partial) liked-songs page in. Partial pages only
-    /// ADD — already-known ids are skipped without recomputing their keys,
-    /// and nothing is written to disk. A `complete` list replaces the whole
-    /// library (dropping unliked leftovers) and persists once.
+    /// Merge a liked-songs page. Partial pages only ADD (known ids skipped, no
+    /// disk write); a `complete` list replaces the library and persists once.
     func seed(_ tracks: [Track], complete: Bool = false) {
         if complete {
             entries = [:]

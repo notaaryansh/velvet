@@ -3,18 +3,16 @@ import WebKit
 import CryptoKit
 import Observation
 
-/// Cookie-based Google auth, same model Kaset uses:
-/// the WKWebsiteDataStore holds the Google session cookies and we sign
-/// InnerTube requests with SAPISIDHASH derived from __Secure-3PAPISID.
+/// Cookie-based Google auth (Kaset's model): WKWebsiteDataStore holds the session
+/// cookies; InnerTube requests are signed with SAPISIDHASH from __Secure-3PAPISID.
 @MainActor
 @Observable
 final class AuthManager {
     static let shared = AuthManager()
 
     var isLoggedIn = false
-    /// False until the cookie store has actually been checked after launch.
-    /// The UI must show a neutral loading state, never "signed out", while
-    /// this is false — WebKit's cookie store hydrates asynchronously.
+    /// False until the cookie store has been checked after launch; UI must show
+    /// neutral loading, never "signed out" — WebKit's store hydrates asynchronously.
     var resolved = false
     var showLogin = false
     var accountName: String?
@@ -39,9 +37,8 @@ final class AuthManager {
         }
         #endif
         var has = await hasAuthCookies()
-        // On a cold launch the default data store can report no cookies for a
-        // moment before it finishes reading from disk. Before the first
-        // resolution, re-check briefly instead of flashing "signed out".
+        // On cold launch the store can briefly report no cookies before its disk
+        // read finishes — re-check before first resolution, don't flash "signed out".
         if !has && !resolved {
             for _ in 0..<5 {
                 try? await Task.sleep(for: .milliseconds(250))

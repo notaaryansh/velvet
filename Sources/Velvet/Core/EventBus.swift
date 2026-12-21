@@ -22,8 +22,7 @@ struct PlayerTick: Sendable {
     }
 }
 
-/// Everything in the app flows through these QStream relays as reactive
-/// streams. Consumers chain operators (throttle / debounce / compactMap /
+/// App-wide QStream relays; consumers chain operators (throttle / debounce /
 /// removeDuplicates) so UI work stays minimal and memory stays flat.
 enum AppEvent: Sendable {
     case authChanged(Bool)

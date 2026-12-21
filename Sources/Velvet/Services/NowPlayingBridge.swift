@@ -1,14 +1,8 @@
 import AppKit
 import MediaPlayer
 
-/// Publishes playback to macOS Now Playing (Control Center, lock screen,
-/// AirPods) and routes the system transport commands — media keys, AirPods
-/// taps, Control Center buttons, scrubbing — into PlayerService.
-///
-/// The hidden web player's page would otherwise publish its own media
-/// session through WebKit and produce a duplicate Now Playing entry; the
-/// injected observer script clears the page's metadata so this native
-/// entry is the only one the system sees.
+/// Publishes playback to macOS Now Playing and routes system transport
+/// (media keys, AirPods, Control Center, scrubbing) into PlayerService.
 @MainActor
 final class NowPlayingBridge {
     static let shared = NowPlayingBridge()
@@ -92,9 +86,8 @@ final class NowPlayingBridge {
         center.playbackState = isPlaying ? .playing : .paused
     }
 
-    /// Fetch and cache the track's cover for the Now Playing card; the next
-    /// update() after it lands attaches it (the tick cadence makes that
-    /// at most half a second later).
+    /// Fetch the cover for the Now Playing card; the next update() tick
+    /// (≤0.5s later) attaches it.
     private func loadArtwork(for track: Track) {
         guard artworkTrackId != track.id else { return }
         artworkTrackId = track.id

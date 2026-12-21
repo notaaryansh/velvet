@@ -178,9 +178,8 @@ final class LikedModel {
         isLoading = true
         error = nil
         do {
-            // Stream pages straight into the list: the first page (which
-            // carries the newest likes) renders in one round trip, the rest
-            // of a long library keeps appending underneath.
+            // Stream pages straight into the list: page one (newest likes) renders
+            // in one round trip; the rest of a long library appends underneath.
             tracks = try await YTMusicClient.shared.likedSongs { [weak self] partial in
                 self?.tracks = partial
                 // Hearts learn each page as it lands, not minutes later.
@@ -332,9 +331,8 @@ struct MainView: View {
     @State private var updates = UpdateChecker.shared
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
 
-    // Launch gating: the wave splash stays up until the preloads land
-    // (with a minimum display so it never flashes, and a cap so a dead
-    // network can't trap the user on it).
+    // Launch gating: splash stays up until preloads land, with a minimum display
+    // so it never flashes and a cap so a dead network can't trap the user.
     @State private var discoverWarm = false
     @State private var libraryWarm = false
     @State private var minSplashElapsed = false
@@ -517,9 +515,8 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Title bar spacer (hidden titlebar) + wordmark
-            // No header wordmark — the brand row lives in the footer.
-            // Top padding clears the traffic lights.
+            // No header wordmark (brand row lives in the footer); top padding
+            // clears the traffic lights.
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(NavSection.home) { s in
                     SidebarItem(section: s, isSelected: section == s) {
@@ -615,11 +612,8 @@ struct AccountMenu: View {
     }
 }
 
-/// The app icon rendered crisp at small sizes: the icon bitmap carries the
-/// standard macOS tile margins (~20% of the canvas), so drawn naively at
-/// 18pt the visible tile is ~14pt of rescaled low-res rep — blurry. This
-/// scales the margins away so the tile fills the frame, with high-quality
-/// downsampling.
+/// The icon bitmap carries macOS tile margins (~20% of the canvas), so drawn
+/// naively at 18pt it's blurry; scale the margins away with HQ downsampling.
 struct AppIconMark: View {
     let size: CGFloat
     private static let marginScale: CGFloat = 1024.0 / 824.0

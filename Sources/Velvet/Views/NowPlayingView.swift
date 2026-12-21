@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Focused now-playing view: opened by clicking the song in the player bar,
-/// collapsed with the chevron (or Esc). Big artwork over a blurred wash of
-/// itself, title and artist, like button, transport, and scrubber.
+/// Focused now-playing view (opened from the player bar, collapsed via chevron
+/// or Esc): big artwork over a blurred wash of itself, transport, scrubber.
 struct NowPlayingView: View {
     @State private var player = PlayerService.shared
     @State private var likes = LikesStore.shared
@@ -16,9 +15,8 @@ struct NowPlayingView: View {
 
     var body: some View {
         ZStack {
-            // Opaque floor first: the 80pt blur feathers the artwork's
-            // edges into semi-transparency, and without a solid base the
-            // browsing UI underneath bled through the whole backdrop.
+            // Opaque floor first: the 80pt blur feathers the artwork edges
+            // transparent, letting the browsing UI bleed through without it.
             Color(hex: 0x1B1317)
                 .ignoresSafeArea()
 
@@ -99,10 +97,8 @@ struct NowPlayingView: View {
                 }
                 .padding(.top, 12)
 
-                // Transport: five equal slots spanning the artwork's width,
-                // so icon centers land on a regular grid and play/pause is
-                // pinned to the artwork's center line regardless of each
-                // glyph's own width.
+                // Transport: five equal slots spanning the artwork's width so
+                // play/pause stays pinned to its center line, whatever glyph widths.
                 HStack(spacing: 0) {
                     Button { player.toggleShuffle() } label: {
                         Image(systemName: "shuffle")

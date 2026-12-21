@@ -57,10 +57,8 @@ struct PiPView: View {
             // Artwork
             Group {
                 if let track = player.current {
-                    // The sharp 544px art needs a network fetch on first
-                    // open; the 300px every card already cached stands in
-                    // instantly, over an opaque floor so loading never
-                    // looks like a broken transparent panel.
+                    // The sharp 544px art needs a first network fetch; the cached
+                    // 300px card art stands in instantly over an opaque floor.
                     Artwork(url: track.art(544)) {
                         Artwork(url: track.art(300)) {
                             Rectangle().fill(Color(hex: 0x1B1317))
@@ -114,9 +112,8 @@ struct PiPView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Thin progress line at the very bottom. liveProgress inside a
-            // TimelineView, same as the main bar — raw `progress` made this
-            // bar visibly lag behind the bar's interpolated one.
+            // Bottom progress line: liveProgress inside a TimelineView, same as
+            // the main bar — raw `progress` visibly lagged its interpolated one.
             TimelineView(.periodic(from: .now, by: player.isPlaying ? 0.3 : 3600)) { _ in
                 GeometryReader { geo in
                     Rectangle()
@@ -157,9 +154,8 @@ struct PiPView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         )
         .shadow(color: .black.opacity(0.5), radius: 20, y: 8)
-        // Explicit transaction: in the borderless panel the hover-exit
-        // event lands outside any implicit animation, so the chrome's
-        // removal transition snapped instead of sliding back out.
+        // Explicit transaction: in the borderless panel hover-exit lands outside
+        // any implicit animation, so the chrome's removal snapped instead of sliding.
         .onHover { h in
             withAnimation(.snappy(duration: 0.22)) { hovering = h }
         }
