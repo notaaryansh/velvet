@@ -3,8 +3,7 @@ import SwiftUI
 // MARK: - Ambient wave background
 
 /// The app-icon waves as a STATIC velvet backdrop: drawn once at thumbnail
-/// size, blurred, and scaled to the window. No animation, no per-frame
-/// cost — it renders exactly once per window resize.
+/// size, blurred, scaled to the window — renders exactly once per resize.
 struct WavesBackground: View {
     private static let base = CGSize(width: 280, height: 190)
 
@@ -320,9 +319,8 @@ struct TrackList: View {
                             PlayerService.shared.play(tracks: tracks, at: i)
                         }
                         .onAppear {
-                            // Keep the artwork window warm ~25 rows ahead in
-                            // both directions so fast scrolling never catches
-                            // an unloaded thumbnail.
+                            // Warm artwork ~25 rows in both directions so fast
+                            // scrolling never catches an unloaded thumbnail.
                             let ahead = tracks[i..<min(i + 25, tracks.count)]
                             let behind = tracks[max(0, i - 25)..<i]
                             ArtworkCache.shared.prefetch((ahead + behind).map { $0.art(96) })

@@ -11,10 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // Closing windows never quits Velvet — it keeps playing in the
-        // background. Quit only via Cmd-Q / Dock → Quit. (Exiting PiP with
-        // the main window closed used to leave zero windows and terminate
-        // the app, which read as a crash.)
+        // Closing windows never quits Velvet — playback continues; quit only via
+        // Cmd-Q / Dock → Quit. (Zero windows after exiting PiP read as a crash.)
         false
     }
 

@@ -8,9 +8,8 @@ final class ArtistPageModel {
     var page: YTMusicClient.ArtistPage?
     var isLoading = true
 
-    /// Prefill from the cache at construction so the FIRST rendered frame
-    /// already has every row — .task runs after first render, which left
-    /// a ~100ms empty-list flash even on cache hits.
+    /// Prefill from the cache at construction so the FIRST frame has every row —
+    /// .task runs after first render, leaving a ~100ms flash even on cache hits.
     init(prefill: YTMusicClient.ArtistPage? = nil) {
         if let prefill {
             page = prefill
@@ -29,9 +28,8 @@ final class ArtistPageModel {
             isLoading = true
         }
         if var fresh = try? await YTMusicClient.shared.getArtist(id) {
-            // Never let a refresh downgrade a page we already showed: the
-            // API sometimes omits the header image on re-fetch, which made
-            // the artist photo flash in and then vanish.
+            // Never let a refresh downgrade a shown page: the API sometimes omits
+            // the header image on re-fetch (artist photo flashed, then vanished).
             if fresh.thumbnail == nil, let keep = page?.thumbnail {
                 fresh = YTMusicClient.ArtistPage(name: fresh.name, thumbnail: keep,
                                                  subscribers: fresh.subscribers,
@@ -118,9 +116,8 @@ struct ArtistPageView: View {
         }
         .navigationTitle(model.page?.name ?? fallbackName)
         .navigationBarBackButtonHidden(true)
-        // NavigationStack lays an invisible window-toolbar strip over the top
-        // of the page that swallows clicks meant for our in-header back
-        // button — remove it entirely.
+        // NavigationStack's invisible window-toolbar strip swallows clicks on
+        // our in-header back button — remove it entirely.
         .toolbar(.hidden, for: .windowToolbar)
         .task { await model.load(artistId) }
     }
@@ -253,9 +250,8 @@ struct AlbumPageView: View {
                 Spacer(minLength: 0)
             }
             .frame(height: 140)
-            // Prefer the SAME art the list row already loaded (just larger),
-            // so opening a playlist never swaps to a different URL and
-            // re-fetches; the page's own thumbnail is only a fallback.
+            // Prefer the SAME art the list row already loaded (just larger) so
+            // opening never swaps URLs and re-fetches; page thumbnail is fallback.
             Artwork(url: item.art(400) ?? (model.page?.thumbnail).flatMap { URL(string: $0) }) {
                 Rectangle().fill(Velvet.artPlaceholder)
                     .overlay(Image(systemName: "square.stack").font(.system(size: 30)).foregroundStyle(.tertiary))

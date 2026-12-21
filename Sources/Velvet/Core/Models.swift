@@ -79,9 +79,8 @@ struct Track: Identifiable, Equatable, Hashable {
     let thumbnail: String?  // smallest URL InnerTube gave us
     var plays: String?      // e.g. "4.2M plays", when the shelf provides it
 
-    /// Best-effort square artwork at the requested size.
-    /// googleusercontent thumbs are resizable via the =wN-hN suffix;
-    /// fall back to the ytimg video frame if we have nothing.
+    /// Best-effort square artwork: googleusercontent thumbs resize via the
+    /// =wN-hN suffix; falls back to the ytimg video frame.
     func art(_ size: Int) -> URL? {
         if let thumb = thumbnail {
             if thumb.contains("googleusercontent.com"),

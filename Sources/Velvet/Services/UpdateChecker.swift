@@ -1,10 +1,8 @@
 import Foundation
 import Observation
 
-/// Checks GitHub's latest release once per launch (and at most once a day
-/// across relaunches) and exposes the newer version when there is one.
-/// No telemetry: the only request is an anonymous GET to the public
-/// releases API, the same call a browser makes on the releases page.
+/// Checks GitHub's latest release at most once a day and exposes a newer
+/// version. No telemetry: one anonymous GET to the public releases API.
 @MainActor
 @Observable
 final class UpdateChecker {

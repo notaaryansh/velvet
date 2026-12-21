@@ -1,9 +1,8 @@
 import Foundation
 import Observation
 
-/// Remembers recently played tracks (newest first) and per-track play counts,
-/// persisted to disk so Discover has something personal to show across
-/// launches — recents, most played, and top artists.
+/// Recently played tracks and play counts, persisted so Discover's personal
+/// shelves (recents, most played, top artists) survive relaunches.
 @MainActor
 @Observable
 final class RecentsStore {

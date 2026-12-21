@@ -144,9 +144,8 @@ final class YTMusicClient {
         let title = header?["title"].findFirst("runs")?[0]["text"].string ?? "Album"
         let subtitle = header?["straplineTextOne"].findFirst("runs")?[0]["text"].string
             ?? header?["subtitle"].findFirst("runs")?.array.compactMap { $0["text"].string }.joined() ?? ""
-        // Only the header's own thumbnail container — the header also holds
-        // the playlist owner's avatar (straplineThumbnail), and a blanket
-        // "last url" grab used to pick that instead of the cover art.
+        // Only the header's own thumbnail container — a blanket grab picks
+        // the owner's avatar (straplineThumbnail) instead of the cover.
         let thumb = header?["thumbnail"].findAll("url").compactMap(\.string).last
             ?? json.findFirst("musicThumbnailRenderer")?.findAll("url").compactMap(\.string).last
         // Album rows lack their own thumbnail; borrow the album art.
@@ -265,11 +264,8 @@ final class YTMusicClient {
         return nil
     }
 
-    /// The signed-in account's like state for one video id, from the
-    /// watch-next panel. The toggle menu's defaultServiceEndpoint describes
-    /// the ACTION the like button would take, so the value is inverted:
-    /// endpoint "INDIFFERENT" (would remove the like) means liked now.
-    /// nil when the response doesn't carry the state.
+    /// Account's like state for a video id, from the watch-next panel. The
+    /// endpoint names the button's ACTION, so invert: "INDIFFERENT" = liked.
     func likeStatus(_ videoId: String) async throws -> Bool? {
         let json = try await request("next", body: ["videoId": videoId])
         for item in json.findAll("playlistPanelVideoRenderer")
@@ -333,9 +329,8 @@ final class YTMusicClient {
         try await browseSections("FEmusic_new_releases")
     }
 
-    /// A browse page as titled shelves. Shelves of playable song cards
-    /// become .tracks sections; album / playlist / artist card shelves
-    /// become navigable .items sections instead of being dropped.
+    /// A browse page as titled shelves: playable cards become .tracks,
+    /// album/playlist/artist cards become navigable .items.
     func browseSections(_ browseId: String) async throws -> [HomeSection] {
         let json = try await request("browse", body: ["browseId": browseId])
         var sections: [HomeSection] = []
@@ -362,12 +357,8 @@ final class YTMusicClient {
         return sections.filter { seen.insert($0.title).inserted }
     }
 
-    /// The user's Liked Songs (auto playlist "LM"). Requires auth.
-    /// The first /browse page holds ~100 rows; the rest arrive through
-    /// continuation tokens, which we follow until the playlist is exhausted.
-    /// `onPage` receives the cumulative list after every page so callers can
-    /// render the newest likes (page one) immediately instead of waiting for
-    /// a long library's final continuation.
+    /// Liked Songs via continuation paging (~100 rows per page). `onPage`
+    /// gets the cumulative list per page so newest likes render immediately.
     func likedSongs(onPage: (@MainActor ([Track]) -> Void)? = nil) async throws -> [Track] {
         var json = try await request("browse", body: ["browseId": "VLLM"])
         var tracks = Self.parseTracks(json)

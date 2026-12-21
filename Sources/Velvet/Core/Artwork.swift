@@ -1,16 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Two-tier artwork loader.
-///
-/// Memory tier: an NSCache holding decoded images — a moving window over
-/// whatever the user is looking at. Rows that scroll back into view render
-/// synchronously from here, so artwork never flashes in, no matter how fast
-/// the scrolling is. NSCache evicts oldest entries under its limits and on
-/// memory pressure, which is the "offloading" side of the window.
-///
-/// Disk tier: a URLCache honoring HTTP caching, so evicted or relaunch-time
-/// loads skip the network.
+/// Two-tier artwork loader: NSCache of decoded images (scroll-back renders
+/// synchronously) over a URLCache disk tier that skips the network.
 @MainActor
 final class ArtworkCache {
     static let shared = ArtworkCache()
@@ -90,10 +82,8 @@ struct Artwork<Placeholder: View>: View {
                 placeholder()
             }
         }
-        // Artwork is decoration. A `.fill`-scaled image overflows its visual
-        // clip and would otherwise swallow clicks meant for neighbors (this
-        // hid the back button behind wide cover art) — so never hit-test it;
-        // rows/cards/buttons own their own contentShape.
+        // A `.fill`-scaled image overflows its visual clip and swallows clicks
+        // meant for neighbors (it hid the back button) — never hit-test artwork.
         .clipped()
         .allowsHitTesting(false)
         .task(id: url) {

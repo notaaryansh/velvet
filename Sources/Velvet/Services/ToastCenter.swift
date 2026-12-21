@@ -1,9 +1,8 @@
 import Foundation
 import Observation
 
-/// One transient bottom toast at a time, Spotify style: "Added to
-/// Liked Songs" with the destination as a tappable link. A new toast
-/// replaces the current one and restarts the auto-dismiss clock.
+/// One transient bottom toast at a time; a new toast replaces the current
+/// one and restarts the auto-dismiss clock.
 @MainActor
 @Observable
 final class ToastCenter {

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Pops one level of the Discover navigation stack. Injected through the
-/// environment because `dismiss()` is unreliable for NavigationStack pops
-/// on macOS.
+/// Pops one level of the Discover stack; injected via the environment because
+/// `dismiss()` is unreliable for NavigationStack pops on macOS.
 struct PopActionKey: EnvironmentKey {
     static let defaultValue: () -> Void = {}
 }
@@ -94,9 +93,8 @@ struct DiscoverView: View {
         .onChange(of: search.query) { expandedSections = [] }
     }
 
-    /// Structured results: Songs, Artists, Albums, Playlists stacked in
-    /// order, three rows each with View More, empty sections omitted so the
-    /// rest move up.
+    /// Songs, Artists, Albums, Playlists stacked in order, three rows each with
+    /// View More; empty sections omitted so the rest move up.
     @ViewBuilder
     private var searchResults: some View {
         if !search.hasAnyResults {
@@ -174,9 +172,8 @@ struct DiscoverView: View {
         searchExpanded = false
     }
 
-    /// Top row: browse tabs on the left, search on the right. Opening
-    /// search hides the tabs and expands into the field; collapsing (click
-    /// away while empty, or Esc) brings the tabs back.
+    /// Browse tabs left, search right: opening search hides the tabs; collapsing
+    /// (click away while empty, or Esc) brings them back.
     private var searchBar: some View {
         HStack(spacing: 10) {
             if !searchExpanded {
