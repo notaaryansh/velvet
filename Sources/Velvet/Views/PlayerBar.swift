@@ -96,7 +96,7 @@ struct PlayerBar: View {
         .buttonStyle(.plain)
         .help("Volume")
         .popover(isPresented: $showVolume, arrowEdge: .top) {
-            VolumeSlider(value: player.volume) { player.setVolume($0) }
+            VolumePopover()
         }
     }
 
