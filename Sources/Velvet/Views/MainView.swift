@@ -331,6 +331,10 @@ struct MainView: View {
     @State private var updates = UpdateChecker.shared
     @State private var starPrompt = StarPrompt.shared
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
+    /// Drag-resizable sidebar width, persisted; clamped so labels never
+    /// truncate (160) and it stays a sidebar (300).
+    @AppStorage("velvet.sidebarWidth") private var sidebarWidth = 190.0
+    @State private var sidebarDragBase: Double?
 
     // Launch gating: splash stays up until preloads land, with a minimum display
     // so it never flashes and a cap so a dead network can't trap the user.
@@ -366,10 +370,29 @@ struct MainView: View {
                     default: break
                     }
                 }
-                .frame(width: 190)
+                .frame(width: sidebarWidth)
                 .background(Color.black.opacity(0.14).ignoresSafeArea())
 
                 Divider().opacity(0.5)
+                    // Invisible grab zone over the divider: drag to resize.
+                    .overlay {
+                        Color.clear
+                            .frame(width: 9)
+                            .contentShape(Rectangle())
+                            .onHover { inside in
+                                if inside { NSCursor.resizeLeftRight.push() }
+                                else { NSCursor.pop() }
+                            }
+                            .gesture(
+                                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                    .onChanged { v in
+                                        let base = sidebarDragBase ?? sidebarWidth
+                                        sidebarDragBase = base
+                                        sidebarWidth = min(max(base + v.translation.width, 160), 300)
+                                    }
+                                    .onEnded { _ in sidebarDragBase = nil }
+                            )
+                    }
 
                 VStack(spacing: 0) {
                     Group {
