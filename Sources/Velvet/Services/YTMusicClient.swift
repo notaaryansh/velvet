@@ -152,7 +152,8 @@ final class YTMusicClient {
         let tracks = Self.parseTracks(json).map {
             Track(id: $0.id, title: $0.title,
                   artist: $0.artist.isEmpty ? subtitle : $0.artist,
-                  durationText: $0.durationText, thumbnail: $0.thumbnail ?? thumb)
+                  durationText: $0.durationText, thumbnail: $0.thumbnail ?? thumb,
+                  artistId: $0.artistId, albumId: $0.albumId ?? browseId)
         }
         return AlbumPage(title: title, subtitle: subtitle, thumbnail: thumb, tracks: tracks)
     }
@@ -242,8 +243,10 @@ final class YTMusicClient {
             let artist = item["shortBylineText"].findFirst("runs")?[0]["text"].string ?? ""
             let length = item["lengthText"].findFirst("runs")?[0]["text"].string ?? ""
             let thumb = item["thumbnail"].findAll("url").compactMap(\.string).last
+            let ids = Self.browseIds(item)
             out.append(Track(id: id, title: title, artist: artist,
-                             durationText: length, thumbnail: thumb))
+                             durationText: length, thumbnail: thumb,
+                             artistId: ids.artist, albumId: ids.album))
         }
         return out
     }
@@ -258,8 +261,10 @@ final class YTMusicClient {
             let artist = item["shortBylineText"].findFirst("runs")?[0]["text"].string ?? ""
             let length = item["lengthText"].findFirst("runs")?[0]["text"].string ?? ""
             let thumb = item["thumbnail"].findAll("url").compactMap(\.string).last
+            let ids = Self.browseIds(item)
             return Track(id: videoId, title: title, artist: artist,
-                         durationText: length, thumbnail: thumb)
+                         durationText: length, thumbnail: thumb,
+                         artistId: ids.artist, albumId: ids.album)
         }
         return nil
     }
@@ -441,8 +446,10 @@ final class YTMusicClient {
             let thumb = card["thumbnailRenderer"].findAll("url").compactMap(\.string).last
                 ?? card.findAll("url").compactMap(\.string).last
             seen.insert(id)
+            let ids = browseIds(card)
             tracks.append(Track(id: id, title: title, artist: artist,
-                                durationText: "", thumbnail: thumb))
+                                durationText: "", thumbnail: thumb,
+                                artistId: ids.artist, albumId: ids.album))
         }
         return tracks
     }
@@ -455,6 +462,21 @@ final class YTMusicClient {
 
     private static func matches(_ re: NSRegularExpression, _ s: String) -> Bool {
         re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
+    }
+
+    /// First artist/album browse ids anywhere in a renderer's endpoints.
+    private static func browseIds(_ item: JSON) -> (artist: String?, album: String?) {
+        var artist: String?
+        var album: String?
+        for ep in item.findAll("browseEndpoint") {
+            guard let id = ep["browseId"].string else { continue }
+            switch ep.findFirst("pageType")?.string {
+            case "MUSIC_PAGE_TYPE_ARTIST": if artist == nil { artist = id }
+            case "MUSIC_PAGE_TYPE_ALBUM": if album == nil { album = id }
+            default: break
+            }
+        }
+        return (artist, album)
     }
 
     private static func parseItem(_ item: JSON) -> Track? {
@@ -499,12 +521,15 @@ final class YTMusicClient {
             plays = parts.first { Self.matches(Self.playsRe, $0) }
         }
 
+        let ids = browseIds(item)
         return Track(id: id,
                      title: title,
                      artist: artist,
                      durationText: duration ?? "",
                      thumbnail: thumb,
-                     plays: plays)
+                     plays: plays,
+                     artistId: ids.artist,
+                     albumId: ids.album)
     }
 }
 

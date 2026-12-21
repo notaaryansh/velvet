@@ -78,6 +78,9 @@ struct Track: Identifiable, Equatable, Hashable {
     let durationText: String
     let thumbnail: String?  // smallest URL InnerTube gave us
     var plays: String?      // e.g. "4.2M plays", when the shelf provides it
+    /// Browse ids for Go to Artist / Go to Album, when the response had them.
+    var artistId: String?
+    var albumId: String?
 
     /// Best-effort square artwork: googleusercontent thumbs resize via the
     /// =wN-hN suffix; falls back to the ytimg video frame.

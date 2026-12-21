@@ -225,6 +225,21 @@ struct TrackContextMenu: View {
             }
         }
         Divider()
+        if let artistId = track.artistId {
+            Button("Go to Artist") {
+                GlobalNav.shared.open(BrowseItem(id: artistId, title: track.artist,
+                                                 subtitle: "", thumbnail: track.thumbnail,
+                                                 kind: .artist))
+            }
+        }
+        if let albumId = track.albumId {
+            Button("Go to Album") {
+                GlobalNav.shared.open(BrowseItem(id: albumId, title: track.title,
+                                                 subtitle: "", thumbnail: track.thumbnail,
+                                                 kind: .album))
+            }
+        }
+        if track.artistId != nil || track.albumId != nil { Divider() }
         Button(LikesStore.shared.isLiked(track) ? "Remove from Liked Songs" : "Add to Liked Songs") {
             Task { await LikesStore.shared.toggle(track) }
         }
@@ -322,11 +337,37 @@ struct SectionShelf: View {
     }
 }
 
+/// Global "open this artist/album" requests from context menus, which can
+/// fire from pages that have no navigation stack (Liked, Queue, History).
+/// MainView switches to Discover; its stack consumes the pending item.
+@MainActor
+@Observable
+final class GlobalNav {
+    static let shared = GlobalNav()
+    private(set) var pulse = 0
+    @ObservationIgnored private var pending: BrowseItem?
+
+    private init() {}
+
+    func open(_ item: BrowseItem) {
+        pending = item
+        pulse += 1
+    }
+
+    func take() -> BrowseItem? {
+        defer { pending = nil }
+        return pending
+    }
+}
+
 /// NavigationStack over BrowseItems with the shared destination mapping and
 /// the pop action the in-header back buttons use.
 struct BrowseNavigationStack<Content: View>: View {
     var resetPulse: Int = 0
+    /// Only Discover's stack consumes GlobalNav requests.
+    var handlesGlobalNav = false
     @State private var navPath: [BrowseItem] = []
+    @State private var globalNav = GlobalNav.shared
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -346,6 +387,10 @@ struct BrowseNavigationStack<Content: View>: View {
             if !navPath.isEmpty { navPath.removeLast() }
         }
         .onChange(of: resetPulse) { navPath.removeAll() }
+        .onChange(of: globalNav.pulse) {
+            guard handlesGlobalNav, let item = GlobalNav.shared.take() else { return }
+            navPath.append(item)
+        }
     }
 }
 

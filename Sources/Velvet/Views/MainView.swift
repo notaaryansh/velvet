@@ -461,6 +461,8 @@ struct MainView: View {
             NewPlaylistSheet(track: track)
         }
         .task { PlaylistsStore.shared.loadIfNeeded() }
+        // Go to Artist/Album from anywhere lands in Discover's stack.
+        .onChange(of: GlobalNav.shared.pulse) { section = .discover }
         // The launch icon sits over everything and crossfades away once
         // the preloads land; the window itself is transparent meanwhile.
         .overlay {

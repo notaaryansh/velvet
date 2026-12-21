@@ -46,7 +46,7 @@ struct DiscoverView: View {
     }
 
     var body: some View {
-        BrowseNavigationStack(resetPulse: model.resetPulse) {
+        BrowseNavigationStack(resetPulse: model.resetPulse, handlesGlobalNav: true) {
             ZStack(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     searchBar
