@@ -213,10 +213,55 @@ struct TrackContextMenu: View {
                 ToastCenter.shared.show("Added to", linkText: "Queue", destination: .queue)
             }
         }
+        Menu("Add to Playlist") {
+            ForEach(PlaylistsStore.shared.items) { playlist in
+                Button(playlist.title) {
+                    PlaylistsStore.shared.add(track, to: playlist)
+                }
+            }
+            if !PlaylistsStore.shared.items.isEmpty { Divider() }
+            Button("New Playlist…") {
+                PlaylistsStore.shared.newPlaylistTrack = track
+            }
+        }
         Divider()
         Button(LikesStore.shared.isLiked(track) ? "Remove from Liked Songs" : "Add to Liked Songs") {
             Task { await LikesStore.shared.toggle(track) }
         }
+    }
+}
+
+/// Naming sheet for "New Playlist…" from a context menu; creates the
+/// playlist and adds the pending track.
+struct NewPlaylistSheet: View {
+    let track: Track
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("New Playlist")
+                .font(.system(size: 15, weight: .bold))
+            TextField("Name", text: $name)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(create)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button("Create", action: create)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(18)
+        .frame(width: 300)
+    }
+
+    private func create() {
+        let title = name.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty else { return }
+        PlaylistsStore.shared.createAndAdd(track, title: title)
+        dismiss()
     }
 }
 
