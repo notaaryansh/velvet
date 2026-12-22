@@ -583,8 +583,19 @@ struct Sidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // No header wordmark (brand row lives in the footer); top padding
-            // clears the traffic lights.
+            // Brand at the top of the sidebar, clear of the traffic lights.
+            HStack(spacing: 7) {
+                AppIconMark(size: 16)
+                Text("Velvet")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(
+                        LinearGradient(colors: [Color(hex: 0xE3A7C0), Color(hex: 0xA84860)],
+                                       startPoint: .top, endPoint: .bottom))
+            }
+            .padding(.leading, 20)
+            .padding(.top, 38)
+            .padding(.bottom, 16)
+
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(NavSection.home) { s in
                     SidebarItem(section: s, isSelected: section == s) {
@@ -606,24 +617,8 @@ struct Sidebar: View {
                 }
             }
             .padding(.horizontal, 10)
-            // Matches the content column's 30pt top so the Discover row
-            // sits level with the Home/Charts tab row.
-            .padding(.top, 30)
 
             Spacer()
-
-            // Brand row, level with the player bar (64pt + divider).
-            HStack(spacing: 7) {
-                AppIconMark(size: 16)
-                Text("Velvet")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(
-                        LinearGradient(colors: [Color(hex: 0xE3A7C0), Color(hex: 0xA84860)],
-                                       startPoint: .top, endPoint: .bottom))
-            }
-            .padding(.leading, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(height: 64)
         }
     }
 }
