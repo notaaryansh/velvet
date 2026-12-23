@@ -131,11 +131,11 @@ final class PlayerService: NSObject {
                                        injectionTime: .atDocumentStart,
                                        forMainFrameOnly: false)
         config.userContentController.addUserScript(sessionStub)
-        // Belt and braces: WebKit's private switch for system Now Playing
-        // registration, when this build of WebKit has it.
-        if config.preferences.responds(to: Selector(("_setNowPlayingEnabled:"))) {
-            config.preferences.setValue(false, forKey: "nowPlayingEnabled")
-        }
+        // WebKit registers the playing media ELEMENT with the system even
+        // with the Media Session API stubbed, producing a second Now
+        // Playing entry (page title, dash artist). Kill the registration
+        // itself through whichever private switch this build exposes.
+        Self.disableWebKitNowPlaying(config.preferences)
 
         let script = WKUserScript(source: Self.observerJS,
                                   injectionTime: .atDocumentEnd,
@@ -151,6 +151,42 @@ final class PlayerService: NSObject {
         // Warm the shell so first playback starts fast and cookies stay fresh.
         wv.load(URLRequest(url: URL(string: "https://music.youtube.com")!))
         return wv
+    }
+
+    /// Three guarded attempts at WebKit's private now-playing switch; a
+    /// build that exposes none of them makes this a no-op.
+    private static func disableWebKitNowPlaying(_ prefs: WKPreferences) {
+        // 1. Direct setter, called through its IMP (KVC can silently miss
+        //    underscore-prefixed properties).
+        let setter = Selector(("_setNowPlayingEnabled:"))
+        if prefs.responds(to: setter) {
+            typealias SetBool = @convention(c) (AnyObject, Selector, ObjCBool) -> Void
+            unsafeBitCast(prefs.method(for: setter), to: SetBool.self)(prefs, setter, false)
+            return
+        }
+        // 2/3. The feature-flag registry, when enumerable: flip
+        //    "NowPlayingEnabled" wherever it lives.
+        for (listSel, setSel) in [("_internalDebugFeatures", "_setEnabled:forInternalDebugFeature:"),
+                                  ("_experimentalFeatures", "_setEnabled:forExperimentalFeature:")] {
+            let list = Selector((listSel))
+            let set = Selector((setSel))
+            guard let cls = WKPreferences.self as? NSObject.Type,
+                  cls.responds(to: list),
+                  prefs.responds(to: set),
+                  let features = cls.perform(list)?.takeUnretainedValue() as? [AnyObject]
+            else { continue }
+            for feature in features {
+                guard feature.responds(to: Selector(("key"))),
+                      let key = feature.perform(Selector(("key")))?
+                        .takeUnretainedValue() as? String,
+                      key == "NowPlayingEnabled" else { continue }
+                typealias SetFeature = @convention(c)
+                    (AnyObject, Selector, ObjCBool, AnyObject) -> Void
+                unsafeBitCast(prefs.method(for: set), to: SetFeature.self)(
+                    prefs, set, false, feature)
+                return
+            }
+        }
     }
 
     // MARK: - Controls
