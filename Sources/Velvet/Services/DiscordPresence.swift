@@ -11,7 +11,7 @@ final class DiscordPresence: @unchecked Sendable {
 
     /// Application ID from discord.com/developers — its NAME renders as
     /// "Listening to <name>". Empty disables the whole service.
-    private static let clientID = ""
+    private static let clientID = "1585249015635910678"
 
     static let settingKey = "velvet.discordPresence"
 
