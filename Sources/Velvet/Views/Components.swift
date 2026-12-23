@@ -125,7 +125,7 @@ func volumeIcon(for volume: Double) -> String {
     return "speaker.wave.3.fill"
 }
 
-/// Vertical volume capsule, shared by the player bar popover and the
+/// Horizontal volume capsule, shared by the player bar popover and the
 /// focused now-playing view.
 struct VolumeSlider: View {
     var value: Double
@@ -133,22 +133,22 @@ struct VolumeSlider: View {
 
     var body: some View {
         GeometryReader { geo in
-            ZStack(alignment: .bottom) {
+            ZStack(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.14))
-                    .frame(width: 5)
+                    .frame(height: 5)
                 Capsule().fill(Color.primary.opacity(0.85))
-                    .frame(width: 5, height: max(0, geo.size.height * value))
+                    .frame(width: max(0, geo.size.width * value), height: 5)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let frac = 1 - (g.location.y / geo.size.height)
+                let frac = g.location.x / geo.size.width
                 onChange(min(max(frac, 0), 1))
             })
         }
-        .frame(width: 22, height: 120)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 14)
+        .frame(width: 180, height: 22)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }
 
@@ -158,6 +158,19 @@ struct VolumeSlider: View {
 struct VolumePopover: View {
     @State private var player = PlayerService.shared
     @State private var outputs = AudioOutputs.shared
+    @State private var showAll = false
+
+    /// Current device pinned first so the fold never hides it; Macs with
+    /// virtual interfaces (BlackHole, Zoom, aggregates) list seven-plus.
+    private var ordered: [AudioOutputs.Device] {
+        let current = outputs.devices.filter { $0.id == outputs.currentID }
+        let rest = outputs.devices.filter { $0.id != outputs.currentID }
+        return current + rest
+    }
+
+    private var visible: [AudioOutputs.Device] {
+        showAll ? ordered : Array(ordered.prefix(3))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -166,7 +179,7 @@ struct VolumePopover: View {
                 Divider()
                     .padding(.horizontal, 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(outputs.devices) { device in
+                    ForEach(visible) { device in
                         Button {
                             outputs.select(device)
                         } label: {
@@ -186,9 +199,26 @@ struct VolumePopover: View {
                         }
                         .buttonStyle(SuggestionButtonStyle())
                     }
+                    if ordered.count > 3 {
+                        Button {
+                            showAll.toggle()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Color.clear.frame(width: 12)
+                                Text(showAll ? "Show Less" : "Show All (\(ordered.count))")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(Velvet.accent)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(SuggestionButtonStyle())
+                    }
                 }
                 .padding(.vertical, 8)
-                .frame(width: 220)
+                .frame(width: 208)
             }
         }
         .onAppear { outputs.refresh() }
