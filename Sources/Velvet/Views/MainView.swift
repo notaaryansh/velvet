@@ -714,6 +714,7 @@ struct SidebarFooterRow<Content: View>: View {
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("velvet.wavesEnabled") private var wavesEnabled = true
+    @AppStorage(DiscordPresence.settingKey) private var discordPresence = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -723,6 +724,13 @@ struct SettingsSheet: View {
             Toggle("Ambient wave background", isOn: $wavesEnabled)
                 .toggleStyle(.switch)
                 .controlSize(.small)
+
+            Toggle("Show listening activity on Discord", isOn: $discordPresence)
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .onChange(of: discordPresence) { _, on in
+                    if !on { DiscordPresence.shared.clear() }
+                }
 
             Button("Clear Recent Searches") {
                 UserDefaults.standard.removeObject(forKey: "velvet.recentSearches")

@@ -515,6 +515,8 @@ final class PlayerService: NSObject {
         lastLoadAt = Date()
         NowPlayingBridge.shared.update(track: track, isPlaying: false,
                                        position: 0, duration: 0)
+        DiscordPresence.shared.update(track: track, isPlaying: false,
+                                      position: 0, duration: 0)
         // Ground-truth the heart for the track the user is staring at.
         LikesStore.shared.verify(track)
         plog("load: \(track.title) (\(track.id)) queue=\(queue.count) idx=\(index)")
@@ -648,6 +650,8 @@ final class PlayerService: NSObject {
             if !tick.paused || tick.time > 0.3 { isBuffering = false }
             NowPlayingBridge.shared.update(track: cur, isPlaying: isPlaying,
                                            position: tick.time, duration: duration)
+            DiscordPresence.shared.update(track: cur, isPlaying: isPlaying,
+                                          position: tick.time, duration: duration)
             if tick.duration > 1, tick.time > tick.duration - 8,
                durationLooksLikeCurrentTrack(tick.duration) {
                 nearEndObserved = true
